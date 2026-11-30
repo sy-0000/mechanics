@@ -8,6 +8,7 @@ import { sfx, motorStop, applyAudioState } from '../audio/sfx.js';
 import DEFAULT_CLASSROOM from '../scenes/workshop/default-classroom.json';
 import { leftContent, zoneContent, pageFor, assetUrl } from './boardPages.js';
 import { MISSIONS, createMissionTracker } from '../teach/missions.js';
+import { normalizeView } from '../net/protocol.js';
 
 export const AIDS = {
   wiper: { name: '雨刷', icon: '刷', load: () => import('../aids/wiper.js') },
@@ -217,6 +218,7 @@ export function createApp({ renderer, scene, camera, classroom, onProgress, conf
     if (s.t === 'recenter') { classroom.views.goTo(classroom.views.current); return; }
     G.mode = s.mode ?? 'free';
     G.paused = G.mode === 'pause';
+    classroom.menu.setLocked?.(G.mode !== 'free');   // 跟隨 / 暫停:選單的教具變灰
     pauseSign.userData.raise(G.paused);
     if (G.paused) { input.cancelAll(); }
     applyAudioState(s.volume ?? 0.8, !!s.muted);
@@ -230,9 +232,10 @@ export function createApp({ renderer, scene, camera, classroom, onProgress, conf
       else if (s.stage !== undefined && s.stage !== G.stage) setStage(s.stage);
     }
     if (s.viewSeq !== undefined && s.viewSeq !== G.viewSeq) {
-      const first = G.viewSeq === 0 && s.view === 'bench';
+      const view = normalizeView(s.view);
+      const first = G.viewSeq === 0 && view === 'seat';
       G.viewSeq = s.viewSeq;
-      if (!first && (s.view === 'board' || s.view === 'bench')) classroom.views.goTo(s.view);
+      if (!first && view) classroom.views.goTo(view);
     }
   }
 

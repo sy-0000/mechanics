@@ -121,7 +121,7 @@ export function createClassroom({ renderer, scene, camera, options = {} }) {
   const anchors = {
     teachingAid, cabinet, toggleEgg: toggleClamp, cans,
     boardSurface: { object: board.surface, width: board.size.w, height: board.size.h },
-    benchViewpoint: viewpoint('bench'), boardViewpoint: viewpoint('board'),
+    seatViewpoint: viewpoint('seat'), boardViewpoint: viewpoint('board'), galleryViewpoint: viewpoint('gallery'),
   };
 
   // ---- 陰影:只有主光投影。室內物件全部投影/受影(窗外與透明物件除外),窗框與牆會在地上留下窗格 ----
@@ -229,7 +229,7 @@ export function createClassroom({ renderer, scene, camera, options = {} }) {
 
   return {
     anchors, board: boardApi, views: { goTo: views.goTo, onChange: views.onChange, get current() { return views.current; }, get moving() { return views.moving; }, controls: views.controls }, menu: {
-      setItems: menu.setItems, open: menu.open, close: menu.close, toggle: menu.toggle, get isOpen() { return menu.isOpen; }, panel: menu.panel,
+      setItems: menu.setItems, setLocked: menu.setLocked, open: menu.open, close: menu.close, toggle: menu.toggle, get isOpen() { return menu.isOpen; }, panel: menu.panel,
       onSelect(cb) { return menu.onSelect(sel => { if (sel.type === 'teachingAid') cb(sel.id, sel.item); }); },
     },
     setQuality, get quality() { return quality; },

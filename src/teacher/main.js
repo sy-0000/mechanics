@@ -111,8 +111,9 @@ function render() {
       ${demos.map(([name, id]) => `<button data-stage="${id}">${name}</button>`).join('')}
     </div>
     <div class="card row">
-      <button id="boardBtn" class="${state.view === 'board' ? 'active' : ''}">全員看黑板</button>
-      <button id="benchBtn" class="${state.view !== 'board' ? 'active' : ''}">全員回到工作桌</button>
+      <button id="seatBtn" class="${!['board', 'gallery'].includes(state.view) ? 'active' : ''}">全員回到座位</button>
+      <button id="boardBtn" class="${state.view === 'board' ? 'active' : ''}">全員到黑板前</button>
+      <button id="galleryBtn" class="${state.view === 'gallery' ? 'active' : ''}">全員到作品櫃前</button>
       <span class="hint">(跟隨模式時全員同步)</span>
       <span style="flex:1"></span>
       <label class="inline">音量
@@ -166,7 +167,8 @@ function render() {
     b.onclick = () => cmd({ stage: Number(b.dataset.stage) });
   });
   app.querySelector('#boardBtn').onclick = () => cmd({ view: 'board' });
-  app.querySelector('#benchBtn').onclick = () => cmd({ view: 'bench' });
+  app.querySelector('#seatBtn').onclick = () => cmd({ view: 'seat' });
+  app.querySelector('#galleryBtn').onclick = () => cmd({ view: 'gallery' });
   app.querySelector('#volume').oninput = (e) => cmd({ volume: Number(e.target.value) });
   app.querySelector('#muteBtn').onclick = () => cmd({ muted: !state.muted });
   app.querySelector('#wallBtn').onclick = () => {

@@ -45,10 +45,13 @@ export const CEILING_LIGHTS = { xs: [-1.6, 1.6], zs: [-2.4, 0, 2.4], w: 0.6, d: 
 export const FANS = [[0, 3.0, -1.6], [0, 3.0, 1.8]];
 
 export const VIEWPOINTS = {
-  bench: { position: [0, 0, 0], yaw: 0 },        // 面向 −Z(工作桌與黑板)
+  seat: { position: [0, 0, 0], yaw: 0 },         // 座位:中央桌前,面向 −Z(工作桌與黑板)
   board: { position: [0, 0, -1.76], yaw: 0 },    // 講桌前方,正對黑板;距黑板板面 2.0 m(最小字高 4 cm 的可讀距離)
+  gallery: { position: [1.25, 0, 2.08], yaw: Math.PI },  // 作品櫃前 1.2 m(櫃子正面 z = 3.28),面向 +Z
 };
 export const DESKTOP_VIEWS = {
-  bench: { eye: [0, 1.58, 0.62], target: [0, 0.9, -0.75] },
-  board: { eye: [0, 1.6, -1.15], target: [0, 1.65, -3.76] },   // 電腦版:退到 2.6 m 才看得到整面黑板(VR 站位仍是 2.0 m)
+  // az / pol:環繞角度限制(弧度);dMin / dMax:距離倍率
+  seat: { eye: [0, 1.58, 0.62], target: [0, 0.9, -0.75], az: 0.55, pol: 0.28, dMin: 0.55, dMax: 1.35 },
+  board: { eye: [0, 1.6, -1.15], target: [0, 1.65, -3.76], az: 0.3, pol: 0.15, dMin: 0.7, dMax: 1.15 },   // 電腦版:退到 2.6 m 才看得到整面黑板(VR 站位仍是 2.0 m)
+  gallery: { eye: [1.25, 1.5, 1.2], target: [1.25, 0.95, 3.4], az: 0.4, pol: 0.2, dMin: 0.6, dMax: 1.2 },   // 電腦版退到櫃前約 2 m 才看得到整個櫃子(VR 站位仍是 1.2 m)
 };

@@ -90,8 +90,14 @@ describe.skipIf(!serverUp)('Durable Object(wrangler dev)', () => {
     teacher.send(enc('cmd', { view: 'board' }));
     const b = await s2.next((m) => m.t === 'state' && m.view === 'board' && m.viewSeq > a.viewSeq);
     expect(b.viewSeq).toBe(a.viewSeq + 1);
-    teacher.send(enc('cmd', { view: 'bench' }));
-    await s1.next((m) => m.t === 'state' && m.view === 'bench');
+    teacher.send(enc('cmd', { view: 'bench' }));                 // 舊名 → seat
+    await s1.next((m) => m.t === 'state' && m.view === 'seat');
+    teacher.send(enc('cmd', { view: 'gallery' }));
+    const c = await s1.next((m) => m.t === 'state' && m.view === 'gallery');
+    teacher.send(enc('cmd', { view: 'roof' }));                  // 不認得:站位不變、不重新觸發
+    const d = await s1.next((m) => m.t === 'state' && m.seq > c.seq);
+    expect(d.view).toBe('gallery');
+    expect(d.viewSeq).toBe(c.viewSeq);
   });
 
   it('黑板翻頁全員同步;不合法的頁 id 變成 null', async () => {

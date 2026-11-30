@@ -9,7 +9,7 @@
 | P0 清理 | 移除進階數學與即時數值;`boardContent.js` → `default-classroom.json`;`classroomSchema.js` | ✅ |
 | P1 場景模板化 | `src/scenes/workshop/`、registry、app 讀教室設定 | ✅ |
 | P2 黑板新版 | 左塊主題版式、中右文字 / 圖片、多頁 | ✅ |
-| P3 射線與選單 | 手把 / 手勢射線、選單新項目、`gallery` 站位 | ⬜ |
+| P3 射線與選單 | 手把 / 手勢射線、選單新項目、`gallery` 站位 | ✅ |
 | P4 中央桌與作品顯示 | 1–4 件排列、名牌、轉盤、作品櫃 12 位、GLB 載入 | ⬜ |
 | P5 後端基礎 | D1 / R2、migration、管理員、邀請碼、老師帳號、教室 CRUD、`ClassroomLive` | ⬜ |
 | P6 學生入口 | 教室代碼 + 座號、接手、裝置記憶、設定版本更新 | ⬜ |
@@ -18,7 +18,7 @@
 | P9 老師頁 | 背包式作品選擇、黑板預覽、控場整合 | ⬜ |
 | P10 管理頁 | 學期審查、用量統計 | ⬜ |
 
-**下一步:P3 射線與選單**(等使用者確認 P2 後開始)。
+**下一步:P4 中央桌與作品顯示**(等使用者確認 P3 後開始)。
 
 ### P0 清理
 
@@ -49,6 +49,18 @@
 - [x] 上下標、分數的字不小於 4 cm(原本右區分數裡的下標只有 3.1 cm)。
 - [x] 驗證:`npm test` 91 項通過(新增 `tests/board.test.js` 8 項;DO 整合測試多一項翻頁,需 `wrangler dev`);`board-check.mjs` 預設教室七頁、範例教室四頁、上限測試(`public/samples/classroom-limits.json`)全部合格;瀏覽器實測翻頁規則(教具同名頁、老師指定後鎖定、不存在的頁解除鎖定)。
 - [x] 截圖:`p2-text-text`、`p2-image-text`、`p2-text-image`、`p2-left-only`(範例教室),`p2-default-wiper`(預設教室的新左塊)。
+
+### P3 射線與選單
+
+- [x] 站位改成 `seat`(原 bench)/ `board` / `gallery`(作品櫃前 1.2 m,面向 +Z);電腦版三個視角、VR 淡出淡入傳送沿用。
+- [x] 協定 `view` 改用新站位名(`normalizeView`:舊名 bench → seat,不認得的值不動作);Worker 擋掉不認得的站位;老師頁三個站位按鈕。
+- [x] 選單:教具清單 + 三個站位;跟隨 / 暫停模式時教具變灰(仍會播提示音)。
+- [x] 射線(`src/app/input.js`):手把與手勢都有,一直顯示;指到可互動物件或選單時伸到命中點並顯示落點圈,否則短而淡。手勢用 targetRaySpace,捏合 = 扳機(原本手勢只能近距離)。
+- [x] 指到的物件輕微提亮(`src/app/highlight.js`,換成加了 7% 自發光的材質複本;不動共用圖集)。
+- [x] 修正:雨刷的寬玻璃在完成「手動刷乾淨」前就看得到(`visible` 被設成 `undefined`,three 只有 `false` 才不畫)。
+- [x] 驗證:`npm test` 93 項通過;`scripts/ray-check.mjs`:七個教具(含寬玻璃出現後)所有可互動零件都能從座位用射線指到(38/38),所有可拖曳零件射線拖曳都有反應(28/28);瀏覽器實測滑鼠指到齒輪會提亮、移開恢復、換教具後共用圖集正常。
+- [x] 截圖:`p3-seat`、`p3-board`、`p3-gallery`、`p3-menu-free`、`p3-menu-follow`。
+- [ ] 待實機確認:VR 射線外觀(長度、落點圈、透明度)、手勢捏合射線的手感、提亮在頭盔裡是否看得出來又不刺眼。
 
 ---
 

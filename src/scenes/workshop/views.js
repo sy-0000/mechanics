@@ -4,14 +4,14 @@ import { DESKTOP_VIEWS, VIEWPOINTS } from './layout.js';
 import { C } from '../../materials/palette.js';
 
 // 視角管理。
-// 電腦:兩個預設視角,切換時鏡頭沿平滑曲線慢慢平移(2.5 秒、ease-in-out),位置與注視點同步過渡。
+// 電腦:三個預設視角(座位、黑板前、作品櫃前),切換時鏡頭沿平滑曲線慢慢平移(2.5 秒、ease-in-out),位置與注視點同步過渡。
 // VR:絕不平滑移動鏡頭。以淡出(0.25 s)→ 偏移 XR 參考空間 → 淡入(0.25 s)完成瞬間傳送,
 //     並依目前頭部位置與朝向補償,讓頭剛好落在目標點、面向正對黑板。
 const ease = t => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
 export function createViews({ renderer, camera, domElement, fog, dof }) {
   const listeners = [];
-  let current = 'bench';
+  let current = 'seat';
   // ---------- 電腦 ----------
   const controls = new OrbitControls(camera, domElement);
   controls.enableDamping = true; controls.dampingFactor = 0.08; controls.enablePan = false;
@@ -22,16 +22,15 @@ export function createViews({ renderer, camera, domElement, fog, dof }) {
     const v = DESKTOP_VIEWS[name];
     const off = new THREE.Vector3(...v.eye).sub(new THREE.Vector3(...v.target));
     const s = new THREE.Spherical().setFromVector3(off);
-    const az = name === 'bench' ? 0.55 : 0.3, pol = name === 'bench' ? 0.28 : 0.15;
-    controls.minAzimuthAngle = s.theta - az; controls.maxAzimuthAngle = s.theta + az;
-    controls.minPolarAngle = Math.max(0.2, s.phi - pol); controls.maxPolarAngle = Math.min(Math.PI / 2 + 0.1, s.phi + pol);
-    controls.minDistance = s.radius * (name === 'bench' ? 0.55 : 0.7); controls.maxDistance = s.radius * (name === 'bench' ? 1.35 : 1.15);
+    controls.minAzimuthAngle = s.theta - v.az; controls.maxAzimuthAngle = s.theta + v.az;
+    controls.minPolarAngle = Math.max(0.2, s.phi - v.pol); controls.maxPolarAngle = Math.min(Math.PI / 2 + 0.1, s.phi + v.pol);
+    controls.minDistance = s.radius * v.dMin; controls.maxDistance = s.radius * v.dMax;
   }
   function setDesktopView(name) {
     const v = DESKTOP_VIEWS[name];
     camera.position.set(...v.eye); controls.target.set(...v.target); camera.lookAt(controls.target);
     applyLimits(name); controls.update();
-    fog.set(name, 0); dof?.setDof(name === 'bench', 0);
+    fog.set(name, 0); dof?.setDof(name === 'seat', 0);
   }
 
   function glideTo(name, dur = 2.5) {
@@ -45,7 +44,7 @@ export function createViews({ renderer, camera, domElement, fog, dof }) {
     controls.minAzimuthAngle = controls.minPolarAngle = -Infinity; controls.maxAzimuthAngle = Infinity; controls.maxPolarAngle = Math.PI;
     controls.minDistance = 0; controls.maxDistance = Infinity;
     glide = { curve, t0, t2, start: performance.now() / 1000, dur, name };
-    fog.set(name, dur); dof?.setDof(name === 'bench', dur);
+    fog.set(name, dur); dof?.setDof(name === 'seat', dur);
   }
 
   // ---------- VR ----------
@@ -118,7 +117,7 @@ export function createViews({ renderer, camera, domElement, fog, dof }) {
     controls.update();
   }
 
-  setDesktopView('bench');
+  setDesktopView('seat');
   return {
     goTo, update, controls,
     get current() { return current; },

@@ -7,6 +7,7 @@ import { setupVRButton } from './vrButton.js';
 import { createApp } from './app/app.js';
 import { createSync } from './net/sync.js';
 import { resumeAudio } from './audio/sfx.js';
+import { normalizeView } from './net/protocol.js';
 
 export async function boot({ name = '', room = '', clientId, quality, debug = false, aid, view, configPath, cam, enterXR = false, perfLog = false } = {}) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -48,7 +49,8 @@ export async function boot({ name = '', room = '', clientId, quality, debug = fa
   const first = initialAid(config, aid);
   if (!first || !pageFor(config, first)) app.showPage(config.boardPages[0].id);
   if (first) await app.select(first);
-  if (view === 'board') setTimeout(() => classroom.views.goTo('board'), 300);
+  const v0 = normalizeView(view);
+  if (v0 && v0 !== 'seat') setTimeout(() => classroom.views.goTo(v0), 300);
   if (cam) { const v = cam.split(',').map(Number); setTimeout(() => classroom.debugSetCamera(v.slice(0, 3), v.slice(3, 6)), 200); }
   if (enterXR) {
     try {

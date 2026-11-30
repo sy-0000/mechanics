@@ -5,18 +5,20 @@ import { XRHandModelFactory } from 'three/addons/webxr/XRHandModelFactory.js';
 
 // 場景內的小黑板選單(不是網頁彈窗)。
 // 開啟方式:電腦按 Y;Quest 左手把 Y 鍵(xr-standard:左手 buttons[5]);手勢模式左手掌心朝上時,掌上出現小按鈕,碰一下開啟。
-// 項目:外部傳入的教具列表(名稱、圖示)+ 固定的「看黑板」「回到工作桌」。
+// 項目:外部傳入的教具列表(名稱、圖示)+ 固定的三個站位「座位」「黑板前」「作品櫃前」。
+// 跟隨 / 暫停模式時 setLocked(true):教具項目變灰(仍可點,由 app 播提示音),站位永遠可選。
 const FAMILY = `"ChalkTC", "Noto Sans TC", "WenQuanYi Zen Hei", sans-serif`;
 const ROW = 72, PADY = 26, CW = 512;
 const Y_BUTTON = 5; // 左手 xr-standard:4 = X, 5 = Y(需實機確認)
-const FIXED = [{ id: '__board', name: '看黑板', fixed: 'board' }, { id: '__bench', name: '回到工作桌', fixed: 'bench' }];
+const FIXED = [{ id: '__seat', name: '座位', fixed: 'seat' }, { id: '__board', name: '黑板前', fixed: 'board' }, { id: '__gallery', name: '作品櫃前', fixed: 'gallery' }];
 
 function drawIcon(g, item, x, y, s) {
   g.save(); g.translate(x, y); g.strokeStyle = CHALK_COLORS.white; g.lineWidth = 3; g.lineCap = 'round';
   if (item.icon && typeof item.icon === 'object' && 'width' in item.icon) { g.drawImage(item.icon, -s / 2, -s / 2, s, s); g.restore(); return; }
   if (typeof item.icon === 'function') { item.icon(g, s); g.restore(); return; }
   if (item.fixed === 'board') { g.strokeRect(-s / 2, -s / 3, s, s * 0.6); g.beginPath(); g.moveTo(-s / 3, s / 3); g.lineTo(s / 3, s / 3); g.stroke(); }
-  else if (item.fixed === 'bench') { g.beginPath(); g.moveTo(-s / 2, -s / 6); g.lineTo(s / 2, -s / 6); g.moveTo(-s / 3, -s / 6); g.lineTo(-s / 3, s / 2); g.moveTo(s / 3, -s / 6); g.lineTo(s / 3, s / 2); g.stroke(); }
+  else if (item.fixed === 'gallery') { g.strokeRect(-s / 2.4, -s / 2, s / 1.2, s); for (const y of [-s / 6, s / 6]) { g.beginPath(); g.moveTo(-s / 2.4, y); g.lineTo(s / 2.4, y); g.stroke(); } }
+  else if (item.fixed === 'seat') { g.beginPath(); g.moveTo(-s / 2, -s / 6); g.lineTo(s / 2, -s / 6); g.moveTo(-s / 3, -s / 6); g.lineTo(-s / 3, s / 2); g.moveTo(s / 3, -s / 6); g.lineTo(s / 3, s / 2); g.stroke(); }
   else if (typeof item.icon === 'string' && item.icon.length <= 2) { g.fillStyle = CHALK_COLORS.white; g.font = `${s * 0.8}px ${FAMILY}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(item.icon, 0, 0); }
   else { // 預設:齒輪塗鴉
     g.beginPath(); for (let i = 0; i <= 16; i++) { const a = i / 16 * Math.PI * 2, r = i % 2 ? s * 0.38 : s * 0.5; g.lineTo(Math.cos(a) * r, Math.sin(a) * r); } g.stroke();
@@ -26,7 +28,7 @@ function drawIcon(g, item, x, y, s) {
 }
 
 export function createMenu({ renderer, scene, camera, domElement }) {
-  let items = [], open = false, hover = -1;
+  let items = [], open = false, hover = -1, locked = false;
   const selectCbs = [];
   const canvas = document.createElement('canvas'); canvas.width = CW; canvas.height = 256;
   const g = canvas.getContext('2d');
@@ -47,9 +49,11 @@ export function createMenu({ renderer, scene, camera, domElement }) {
       const y = PADY + i * ROW;
       if (i === items.length && items.length) { g.fillStyle = 'rgba(240,238,230,0.35)'; g.fillRect(40, y - 4, CW - 80, 2); }
       if (i === hover) { g.fillStyle = 'rgba(240,238,230,0.12)'; g.beginPath(); g.roundRect(24, y + 2, CW - 48, ROW - 6, 12); g.fill(); }
+      g.globalAlpha = locked && !it.fixed ? 0.35 : 1;          // 鎖定時教具變灰
       drawIcon(g, it, 70, y + ROW / 2, 40);
       g.fillStyle = CHALK_COLORS.white; g.font = `40px ${FAMILY}`; g.textBaseline = 'middle'; g.textAlign = 'left';
       g.fillText(it.name ?? it.id, 112, y + ROW / 2 + 2);
+      g.globalAlpha = 1;
     });
     tex.needsUpdate = true;
     const wM = 0.26; panel.scale.set(wM, wM * H / CW, 1);
@@ -78,7 +82,7 @@ export function createMenu({ renderer, scene, camera, domElement }) {
     body.rotation.x = Math.PI / 2 - 0.5; grips[i].add(body);
     const ray = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0, -1)]), new THREE.LineBasicMaterial({ color: '#F2EFE6', transparent: true, opacity: 0.6 }));
     ray.scale.z = 0.6; ray.visible = false; ray.name = 'ray'; ctrls[i].add(ray);
-    ctrls[i].addEventListener('connected', e => { handedness.set(i, e.data); ray.visible = !e.data.hand && open; });
+    ctrls[i].addEventListener('connected', e => { handedness.set(i, e.data); });
     ctrls[i].addEventListener('disconnected', () => handedness.delete(i));
     ctrls[i].addEventListener('select', () => { if (open) pickWithRay(ctrls[i]); });
   });
@@ -138,8 +142,9 @@ export function createMenu({ renderer, scene, camera, domElement }) {
   domElement.addEventListener('pointerdown', onDown, true);
   window.addEventListener('keydown', onKey);
 
-  function openMenu() { open = true; hover = -1; redraw(); panel.visible = true; renderer.xr.isPresenting ? placeVR() : placeDesktop(); ctrls.forEach((c, i) => { const r = c.getObjectByName('ray'); if (r) r.visible = !handedness.get(i)?.hand; }); }
-  function close() { open = false; panel.visible = false; ctrls.forEach(c => { const r = c.getObjectByName('ray'); if (r) r.visible = false; }); domElement.style.cursor = ''; }
+  // 射線的顯示由 app/input.js 負責(選單開著時射線指向面板)
+  function openMenu() { open = true; hover = -1; redraw(); panel.visible = true; renderer.xr.isPresenting ? placeVR() : placeDesktop(); }
+  function close() { open = false; panel.visible = false; domElement.style.cursor = ''; }
   function toggle() { open ? close() : openMenu(); }
 
   let yWas = false, palmCooldown = 0, pokeCooldown = 0;
@@ -189,6 +194,8 @@ export function createMenu({ renderer, scene, camera, domElement }) {
   return {
     setItems(list) { items = (list ?? []).map(it => ({ id: it.id, name: it.name, icon: it.icon })); items.forEach(it => { if (typeof it.icon === 'string' && it.icon.length > 2) { const img = new Image(); img.onload = () => { it.icon = img; redraw(); }; img.src = it.icon; } }); redraw(); if (open) openMenu(); },
     open: openMenu, close, toggle,
+    setLocked(on) { if (locked !== !!on) { locked = !!on; redraw(); if (open && !renderer.xr.isPresenting) placeDesktop(); } },
+    get locked() { return locked; },
     get isOpen() { return open; },
     onSelect(cb) { selectCbs.push(cb); return () => selectCbs.splice(selectCbs.indexOf(cb), 1); },
     update, panel,

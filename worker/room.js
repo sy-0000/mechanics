@@ -2,7 +2,7 @@
 // 最後活動 24 小時後 alarm 自動刪除全部資料。
 import { DurableObject } from 'cloudflare:workers';
 import {
-  decode, server, sanitizeName, defaultState, CMD_KEYS,
+  decode, server, sanitizeName, defaultState, CMD_KEYS, normalizeView,
   MAX_MESSAGE_BYTES, RATE_LIMIT_PER_SEC,
 } from '../src/net/protocol.js';
 
@@ -125,12 +125,16 @@ export class Room extends DurableObject {
     switch (msg.t) {
       case 'cmd': {
         const s = this.getState();
+        const prevView = s.view;
         for (const k of CMD_KEYS) {
           if (msg[k] !== undefined) s[k] = msg[k];
         }
+        // 站位:舊名 bench → seat;不認得的值維持原本站位、也不重新觸發
+        const view = msg.view === undefined ? null : normalizeView(msg.view);
+        s.view = view ?? normalizeView(prevView) ?? 'seat';
         // 黑板頁 id:null 或 1–32 個英數 / 底線 / 連字號,其他值丟掉
         if (s.boardPage !== null && !(typeof s.boardPage === 'string' && /^[A-Za-z0-9_-]{1,32}$/.test(s.boardPage))) s.boardPage = null;
-        if (msg.view !== undefined) s.viewSeq = (s.viewSeq || 0) + 1; // 每次「全員看黑板 / 回到工作桌」都重新觸發
+        if (view) s.viewSeq = (s.viewSeq || 0) + 1; // 每次按站位按鈕都重新觸發(重複按同一個也會)
         s.seq = (s.seq || 0) + 1;
         this.setState(s);
         this.broadcast('student', server.state(s));

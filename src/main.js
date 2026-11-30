@@ -1,6 +1,6 @@
 // 學生端入口:2D 起始頁(名字、房間碼)→ 教室 + 教具(電腦預覽或 VR)。
 // 網址參數:?room= 房間碼;?skip=1 略過起始頁(開發 / 截圖用);?aid= 教具;?quality=high|vr|vr-baked;
-//          ?view=board;?config=/xxx.json 用同源的教室設定檔(開發用);?debug=1 顯示 FPS / draw call / 三角形。
+//          ?view=board|gallery;?config=/xxx.json 用同源的教室設定檔(開發用);?debug=1 顯示 FPS / draw call / 三角形。
 import { boot } from './boot.js';
 import { resumeAudio } from './audio/sfx.js';
 

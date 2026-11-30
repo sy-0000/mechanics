@@ -2,8 +2,7 @@
 export const manifest = Object.freeze({
   id: 'workshop',
   name: '生活科技工作坊',
-  // 站位:P3 把 bench 改名為 seat 並加入 gallery(作品櫃前)
-  viewpoints: ['bench', 'board'],
+  viewpoints: ['seat', 'board', 'gallery'],          // 座位、黑板前、作品櫃前
   board: { zones: ['left', 'center', 'right'] },
   table: { maxWorks: 4 },
   cabinet: { maxWorks: 12 },

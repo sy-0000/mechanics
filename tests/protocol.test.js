@@ -71,7 +71,7 @@ describe('協定:預設狀態與訊息建構', () => {
     const s = defaultState();
     expect(s.mode).toBe('free');
     expect(s.level).toBe('wiper');
-    expect(s.view).toBe('bench');
+    expect(s.view).toBe('seat');
     expect(s).not.toHaveProperty('advanced');
     expect(s.boardPage).toBeNull();
     expect(s).not.toHaveProperty('scroll');
@@ -84,5 +84,21 @@ describe('協定:預設狀態與訊息建構', () => {
     expect(ok).toBe(true);
     expect(msg.mode).toBe('follow');
     expect(byteLength(JSON.stringify(msg))).toBeLessThan(512);
+  });
+});
+
+describe('站位', () => {
+  it('normalizeView:舊名 bench → seat,不認得 → null', async () => {
+    const { normalizeView, VIEWPOINTS } = await import('../src/net/protocol.js');
+    expect(VIEWPOINTS).toEqual(['seat', 'board', 'gallery']);
+    expect(normalizeView('bench')).toBe('seat');
+    expect(normalizeView('gallery')).toBe('gallery');
+    expect(normalizeView('roof')).toBeNull();
+    expect(normalizeView(undefined)).toBeNull();
+  });
+  it('與工作坊 manifest 的站位一致', async () => {
+    const { VIEWPOINTS } = await import('../src/net/protocol.js');
+    const { manifest } = await import('../src/scenes/workshop/manifest.js');
+    expect(manifest.viewpoints).toEqual(VIEWPOINTS);
   });
 });

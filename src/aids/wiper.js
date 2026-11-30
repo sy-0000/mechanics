@@ -312,7 +312,7 @@ export async function createAid(ctx) {
         const G = glasses[k];
         if (G.anim) { G.anim.t = Math.min(1, G.anim.t + dt / 0.45); applyAnim(G, G.anim.t); S.lastMove = performance.now(); }
         // 更寬的玻璃:完成「手動刷乾淨」後才出現
-        if (k === 'wide') G.mesh.visible = ctx.missionDone?.('wiper:hand-wipe') || G.inSlot || S.revealWide;
+        if (k === 'wide') G.mesh.visible = !!(ctx.missionDone?.('wiper:hand-wipe') || G.inSlot || S.revealWide);   // 一定要是布林值:three 只在 visible === false 時才不畫
       }
       for (const k in knobs) knobs[k].update(dt);
     },

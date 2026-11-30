@@ -10,7 +10,11 @@ export const HEARTBEAT_MS = 15000;
 export const LEVELS = ['wiper', 'engine', 'gears', 'bike', 'clock', 'driver'];
 export const BONUS_LEVEL = 'crusher';
 export const ALL_AIDS = [...LEVELS, BONUS_LEVEL];
-/** 老師指令可以改的欄位(卷軸已移除,改成黑板:view = 'board' | 'bench',每按一次 viewSeq + 1)。 */
+/** 站位(規格 v3 第 4.1 節)。舊名 bench = seat。 */
+export const VIEWPOINTS = ['seat', 'board', 'gallery'];
+/** 站位名稱正規化:舊名 bench → seat;不認得的回傳 null。 */
+export function normalizeView(v) { if (v === 'bench') return 'seat'; return VIEWPOINTS.includes(v) ? v : null; }
+/** 老師指令可以改的欄位(view = 站位,每按一次 viewSeq + 1)。 */
 export const CMD_KEYS = ['mode', 'level', 'stage', 'view', 'viewSeq', 'boardPage', 'volume', 'muted'];
 export const MODES = ['free', 'follow', 'pause'];
 
@@ -104,7 +108,7 @@ export function defaultState() {
     mode: 'free',
     level: 'wiper',
     stage: 1,
-    view: 'bench',
+    view: 'seat',
     viewSeq: 0,
     boardPage: null,   // 黑板頁 id;null = 跟著教具(教具有同名頁就翻過去)
     volume: 0.8,

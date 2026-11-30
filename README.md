@@ -19,7 +19,7 @@ npm run dev
 - 開發捷徑:`/?skip=1&aid=wiper`(略過起始頁)、`&quality=vr|vr-baked`、`&view=board`、`&debug=1`(FPS / draw calls / 三角面)
 - VR 測試頁:`/vr.html?aid=gears`(vr 畫質,每 5 秒在主控台記錄效能)
 - 老師頁:`/teacher.html`
-- 選單:電腦按 **Y**;Quest 左手把 Y 鍵,或左手掌心朝上碰掌上的小圓鈕。選單有七個教具、看黑板 / 回到工作桌。
+- 選單:電腦按 **Y**;Quest 左手把 Y 鍵,或左手掌心朝上碰掌上的小圓鈕。選單有教室設定的教具清單,以及三個站位:座位 / 黑板前 / 作品櫃前(`?view=board|gallery` 可直接進入)。手把與手勢都有射線,扳機或捏合 = 點選 / 拖曳。射線可達性檢查:`node scripts/ray-check.mjs`。
 
 ## 測試與檢查
 
