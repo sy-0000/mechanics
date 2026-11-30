@@ -65,8 +65,11 @@ CREATE TABLE quiz_runs (
   id TEXT PRIMARY KEY,
   classroom_id TEXT NOT NULL REFERENCES classrooms(id),
   started_at INTEGER NOT NULL,
-  questions TEXT NOT NULL            -- 當下題目快照(老師之後改題目不影響紀錄)
+  questions TEXT NOT NULL,           -- 當下題目快照(老師之後改題目不影響紀錄)
+  ended_at INTEGER,                  -- 結束測驗的時間(P8 加;NULL = 還在進行或中斷)
+  names TEXT                         -- 座號 → 名字的快照(P8 加;沒有名冊時學生自己填的名字也留得住)
 );
+CREATE INDEX quiz_runs_classroom ON quiz_runs(classroom_id);
 CREATE TABLE quiz_answers (
   run_id TEXT NOT NULL REFERENCES quiz_runs(id),
   seat INTEGER NOT NULL,

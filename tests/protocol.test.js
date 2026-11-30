@@ -74,7 +74,7 @@ describe('協定:上課狀態(規格 13.1)', () => {
     expect(s.viewpoint).toBe('seat');
     expect(s.table).toEqual({ kind: 'empty', aid: null, works: [], stage: 0 });
     expect(s.boardPage).toBeNull();
-    expect(s.quiz).toEqual({ runId: null, questionId: null, open: false, reveal: false });
+    expect(s.quiz).toEqual({ runId: null, questionId: null, open: false, reveal: false, index: 0, count: 0, question: null, correct: null });
     expect(s.configVersion).toBe(1);
     for (const k of ['advanced', 'level', 'view', 'scroll']) expect(s).not.toHaveProperty(k);
   });

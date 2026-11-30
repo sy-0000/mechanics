@@ -32,7 +32,7 @@ export async function boot({ name = '', code = '', seat = null, takeover = false
   const classroom = await sceneMod.createScene({ renderer, scene, camera, options: { quality, debug } });
 
   let sync = null;
-  const app = createApp({ renderer, scene, camera, classroom, config, assetBase, worksBase, works, onProgress: () => sync?.sendProgress(app.state.currentId, app.state.stage ?? 0, app.badges()) });
+  const app = createApp({ renderer, scene, camera, classroom, config, assetBase, worksBase, works, onAnswer: (qid, choice) => sync?.sendAnswer(qid, choice), onProgress: () => sync?.sendProgress(app.state.currentId, app.state.stage ?? 0, app.badges()) });
   if (code) {
     let refreshing = null, lastState = null;
     // 老師存檔 → configVersion 變大 → 重新抓設定、就地套用(不重新載入,VR 不會被踢出),再套一次目前的上課狀態

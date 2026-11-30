@@ -80,7 +80,8 @@ export function defaultState() {
     viewpoint: 'seat', viewSeq: 0,
     table: { kind: 'empty', aid: null, works: [], stage: 0 },
     boardPage: null,                  // null = 跟著教具(教具有同名頁就翻過去)
-    quiz: { runId: null, questionId: null, open: false, reveal: false },
+    // 測驗(規格 13.1;P8 另外帶目前題目 question(不含答案)與公布後的正確答案 correct)
+    quiz: { runId: null, questionId: null, open: false, reveal: false, index: 0, count: 0, question: null, correct: null },
     configVersion: 1,
     volume: 0.8, muted: false,
     seq: 0,
@@ -121,6 +122,8 @@ export function applyCmd(prev, msg) {
 
 // ── 訊息建構 ───────────────────────────────────────────
 export const student = {
+  /** 測驗作答(只有作答開放中、題目相符時有效;可以改答案)。 */
+  answer: (questionId, choice) => encode('answer', { questionId, choice }),
   /** takeover = true:這個座號已在別台裝置上線時,接手(舊裝置會被斷線)。 */
   hello: (clientId, seat, name, takeover = false) => encode('hello', { clientId, seat, name: sanitizeName(name), takeover: !!takeover }),
   progress: (aid, stage, badges) => encode('progress', { aid, stage, badges }),
@@ -129,6 +132,11 @@ export const student = {
 
 export const teacher = {
   cmd: (cmd) => encode('cmd', cmd),
+  /** 測驗(規格 9):開始(第 index 題)、跳到某題 / 下一題、公布答案(同時停止作答)、結束。 */
+  quizStart: (index = 0) => encode('quizStart', { index }),
+  quizNext: (index) => encode('quizNext', index === undefined ? {} : { index }),
+  quizReveal: () => encode('quizReveal'),
+  quizEnd: () => encode('quizEnd'),
   recenter: () => encode('recenter'),
   kick: (seat) => encode('kick', { seat }),
   ping: () => encode('ping'),
@@ -145,4 +153,10 @@ export const server = {
   seatTaken: (seat) => encode('seatTaken', { seat }, S),
   /** 這台裝置的座號被另一台接手了(之後不要自動重連)。 */
   takenOver: () => encode('takenOver', {}, S),
+  /** 給老師:目前題目各選項人數。 */
+  quizStats: (st) => encode('quizStats', st, S),
+  /** 給學生:目前題目已作答人數(黑板右區「已作答 x / y」)。 */
+  quizProgress: (p) => encode('quizProgress', p, S),
+  /** 給學生:自己在目前題目的答案(重連時恢復選項牌)。 */
+  myAnswer: (questionId, choice) => encode('myAnswer', { questionId, choice }, S),
 };

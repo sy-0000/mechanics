@@ -50,6 +50,8 @@ export function createSync({ code, seat = null, name = '', clientId, takeover = 
         onState?.(msg);
       } else if (msg.t === 'recenter') {
         onState?.(msg); // 轉交(app 以 t 分流)
+      } else if (msg.t === 'quizProgress' || msg.t === 'myAnswer') {
+        onState?.(msg);
       } else if (msg.t === 'seatTaken') {
         onSeatTaken?.(msg.seat);
       } else if (msg.t === 'takenOver') {
@@ -91,11 +93,14 @@ export function createSync({ code, seat = null, name = '', clientId, takeover = 
   }
 
   connect();
+  /** 測驗作答(離線時送不出去,選項牌不會被伺服器確認)。 */
+  function sendAnswer(questionId, choice) { if (state.ws?.readyState === 1) state.ws.send(student.answer(questionId, choice)); }
+
   /** 使用者確認「要接手」:用 takeover 重送 hello。 */
   function takeOver() { if (state.ws?.readyState === 1) state.ws.send(student.hello(clientId, seat, name, true)); }
 
   return {
-    sendProgress, takeOver,
+    sendProgress, takeOver, sendAnswer,
     close,
     get online() { return state.online; },
     get serverState() { return state.lastServer; },

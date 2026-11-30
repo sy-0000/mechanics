@@ -14,11 +14,11 @@
 | P5 後端基礎 | D1 / R2、migration、管理員、邀請碼、老師帳號、教室 CRUD、`ClassroomLive` | ✅ |
 | P6 學生入口 | 教室代碼 + 座號、接手、裝置記憶、設定版本更新 | ✅ |
 | P7 作品上傳 | `/upload`、瀏覽器內簡化、核准、預先下載 | ✅ |
-| P8 測驗 | 選項牌、作答、統計、公布、CSV | ⬜ |
+| P8 測驗 | 選項牌、作答、統計、公布、CSV | ✅ |
 | P9 老師頁 | 背包式作品選擇、黑板預覽、控場整合 | ⬜ |
 | P10 管理頁 | 學期審查、用量統計 | ⬜ |
 
-**下一步:P8 測驗**(等使用者確認 P7 後開始)。
+**下一步:P9 老師頁**(等使用者確認 P8 後開始)。
 
 ### P0 清理
 
@@ -130,6 +130,17 @@
 - [x] 驗證:`npm test` 123 項(新增 GLB 檢查 8 項、檔案類型與單位、名牌);`npm run test:integration` 35 項(新增作品 7 項:上傳 / 權限 / 核准 / 跨班展示 / 別的老師不能用 / 下架與退回清理 / 3 件上限 / 伺服器端各種拒絕 / 限流 / 刪除教室);`scripts/e2e-works.mjs` 瀏覽器全流程 14 項:**上傳(GLB、STL 公釐、OBJ)→ 超限檔案被拒 → 老師預覽核准 → 上櫃 → 學生的作品櫃與中央桌**。
 - [x] 截圖:`p7-upload-preview`、`p7-upload-mine`、`p7-teacher-pending`、`p7-teacher-preview`、`p7-teacher-cabinet`、`p7-student-cabinet`、`p7-student-table`。
 - [ ] 待實機確認:手機上傳(相機膠卷以外的檔案選擇)、Quest 瀏覽器開 `/upload` 的處理速度。
+
+### P8 測驗
+
+- [x] `ClassroomLive`:`quizStart`(建立 D1 `quiz_runs`,題目快照)/ `quizNext`(下一題或第 n 題)/ `quizReveal`(停止作答 + 公布)/ `quizEnd`;學生 `answer`(作答開放中、題目相符才有效,可以改);作答先寫 DO 的 SQLite,公布答案與結束時寫進 D1 `quiz_answers`;結束時記結束時間與座號 → 名字。
+- [x] 訊息:給老師 `quizStats`(各選項人數、已作答 x / y),給學生 `quizProgress`(已作答 x / y)與 `myAnswer`(重連時恢復自己的答案);狀態 `quiz` 多帶目前題目(不含答案)與公布後的正確答案。
+- [x] 學生 3D:中央桌換成題目牌 + 2–4 塊選項牌(射線 / 滑鼠點選);選中的牌子壓下變色;公布後正確的牌子穩定亮起、自己的牌子打 ✓ / ✗;黑板中區顯示題目與選項(答案變黃),右區「已作答 x / y」(公布後加「答案:B」);結束後黑板回到原本的頁。測驗中選單變灰。
+- [x] 老師頁:上課控場加「測驗」面板(開始 / 從第 n 題 / 公布答案 / 下一題 / 題號 / 結束,各選項人數長條);每間教室「測驗結果」(每次的平均分數、每題答對率、匯出 CSV)。
+- [x] CSV(`GET /api/quiz/:runId/export`):座號、名字、每題答案(A–D)與對錯(○ / × / 未答)、總分;UTF-8 BOM(Excel 開中文不亂碼);防 CSV 公式注入;只有擁有者能匯出。
+- [x] 驗證:`npm test` 125 項(新增計分與 CSV 2 項);`npm run test:integration` 41 項(新增測驗 6 項:**20 人模擬作答**、改答案、無效作答、公布後不能再答、重連恢復答案、CSV 欄位與每人分數、別的老師不能匯出、沒有題目時的錯誤);`scripts/e2e-quiz.mjs` 瀏覽器端對端 10 項(3D 學生點選項牌 + 19 位模擬學生)。
+- [x] 截圖:`p8-student-quiz`、`p8-student-board`、`p8-student-reveal`、`p8-teacher-quiz`、`p8-teacher-results`。
+- [ ] 待實機確認:VR 裡選項牌的字(約 2 cm)在座位上是否夠清楚、手勢捏合點選項牌的手感。
 
 ---
 

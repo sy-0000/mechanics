@@ -22,6 +22,10 @@ export class ClassroomLive extends DurableObject {
         lastSeen INTEGER DEFAULT 0
       );
       CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS answers (
+        run_id TEXT NOT NULL, seat INTEGER NOT NULL, question_id TEXT NOT NULL, choice INTEGER NOT NULL, answered_at INTEGER NOT NULL,
+        PRIMARY KEY (run_id, seat, question_id)
+      );
     `);
     this.rate = new Map();
   }
@@ -51,7 +55,7 @@ export class ClassroomLive extends DurableObject {
     this.ctx.acceptWebSocket(ws, [role]);
     ws.serializeAttachment({ role, clientId: null, seat: null });
     await this.touch();
-    if (role === 'teacher') { ws.send(server.state(this.getState())); ws.send(server.roster(this.roster())); }
+    if (role === 'teacher') { ws.send(server.state(this.getState())); ws.send(server.roster(this.roster())); const qs = this.quizStats(); if (qs) ws.send(server.quizStats(qs)); }
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -112,10 +116,19 @@ export class ClassroomLive extends DurableObject {
       this.sql.exec(`INSERT INTO roster (clientId, seat, name, lastSeen) VALUES (?, ?, ?, ?)
         ON CONFLICT(clientId) DO UPDATE SET seat = excluded.seat, name = excluded.name, lastSeen = excluded.lastSeen`, clientId, seat, name, Date.now());
       ws.send(server.state(this.getState()));
+      // 測驗進行中:恢復這個座號在目前題目的答案,並告訴大家人數變了
+      const qz = this.kvGet('quiz');
+      if (qz) {
+        const qid = qz.questions[qz.index].id;
+        const a = [...this.sql.exec('SELECT choice FROM answers WHERE run_id = ? AND seat = ? AND question_id = ?', qz.runId, seat, qid)][0];
+        if (a) ws.send(server.myAnswer(qid, a.choice));
+        this.pushQuizStats();
+      }
       this.pushRoster();
       return;
     }
     if (!att.clientId) return;
+    if (msg.t === 'answer') { this.onAnswer(ws, att, msg); return; }
     if (msg.t === 'ping') { this.sql.exec('UPDATE roster SET lastSeen = ? WHERE clientId = ?', Date.now(), att.clientId); return; }
     if (msg.t === 'progress') {
       const badges = Array.isArray(msg.badges) ? msg.badges.slice(0, 32).map(b => String(b).slice(0, 48)) : [];
@@ -137,6 +150,10 @@ export class ClassroomLive extends DurableObject {
         break;
       }
       case 'recenter': this.broadcast('student', server.recenter()); break;
+      case 'quizStart': return this.quizStart(ws, msg);
+      case 'quizNext': return this.quizGo(msg.index);
+      case 'quizReveal': return this.quizReveal();
+      case 'quizEnd': return this.quizEnd();
       case 'kick': {
         const seat = sanitizeSeat(msg.seat); if (!seat) return;
         for (const s of this.ctx.getWebSockets('student')) {
@@ -149,6 +166,98 @@ export class ClassroomLive extends DurableObject {
       }
       default: break;                              // ping 等:只更新活動時間
     }
+  }
+
+  // ── 測驗(規格 9、13)──────────────────────────────
+  // kv 'quiz' = { runId, questions(含答案的快照), index, open, reveal };作答先寫 DO 的 SQLite,公布答案與結束時寫進 D1。
+  publicQuiz(qz) {
+    if (!qz) return defaultState().quiz;
+    const q = qz.questions[qz.index];
+    return { runId: qz.runId, questionId: q.id, open: qz.open, reveal: qz.reveal, index: qz.index, count: qz.questions.length,
+      question: { id: q.id, q: q.q, choices: q.choices }, correct: qz.reveal ? q.answer : null };
+  }
+  setQuiz(qz, table) {
+    if (qz) this.kvSet('quiz', qz); else this.sql.exec("DELETE FROM kv WHERE k = 'quiz'");
+    const s = this.getState();
+    s.quiz = this.publicQuiz(qz);
+    if (table) s.table = table;
+    s.seq = (s.seq || 0) + 1;
+    this.setState(s);
+    this.broadcast('all', server.state(s));
+    this.pushQuizStats();
+  }
+  /** 在線的座號(有座號、已打招呼的學生連線)。 */
+  onlineSeats() {
+    const seats = new Set();
+    for (const s of this.ctx.getWebSockets('student')) { const a = s.deserializeAttachment() || {}; if (a.clientId && a.seat) seats.add(a.seat); }
+    return seats;
+  }
+  quizStats() {
+    const qz = this.kvGet('quiz'); if (!qz) return null;
+    const q = qz.questions[qz.index];
+    const counts = new Array(q.choices.length).fill(0);
+    const rows = [...this.sql.exec('SELECT seat, choice FROM answers WHERE run_id = ? AND question_id = ?', qz.runId, q.id)];
+    for (const r of rows) if (r.choice >= 0 && r.choice < counts.length) counts[r.choice]++;
+    const online = this.onlineSeats();
+    const total = new Set([...online, ...rows.map(r => r.seat)]).size;
+    return { runId: qz.runId, questionId: q.id, index: qz.index, counts, answered: rows.length, total, open: qz.open, reveal: qz.reveal, correct: q.answer, seats: rows.map(r => r.seat).sort((a, b) => a - b) };
+  }
+  pushQuizStats() {
+    const st = this.quizStats(); if (!st) return;
+    this.broadcast('teacher', server.quizStats(st));
+    this.broadcast('student', server.quizProgress({ questionId: st.questionId, answered: st.answered, total: st.total }));
+  }
+  async quizStart(ws, msg) {
+    let qz = this.kvGet('quiz');
+    if (!qz) {
+      const id = this.kvGet('classroomId');
+      const row = id ? await this.env.DB.prepare('SELECT config FROM classrooms WHERE id = ?').bind(id).first() : null;
+      const questions = row ? (JSON.parse(row.config).quiz ?? []) : [];
+      if (!questions.length) { ws.send(server.error('這間教室還沒有測驗題目')); return; }
+      const runId = `qz_${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`;
+      await this.env.DB.prepare('INSERT INTO quiz_runs (id, classroom_id, started_at, questions) VALUES (?, ?, ?, ?)').bind(runId, id, Date.now(), JSON.stringify(questions)).run();
+      qz = { runId, questions, index: 0, open: true, reveal: false };
+    }
+    const i = Number.isInteger(msg.index) && msg.index >= 0 && msg.index < qz.questions.length ? msg.index : qz.index;
+    this.setQuiz({ ...qz, index: i, open: true, reveal: false }, { kind: 'quiz', aid: null, works: [], stage: 0 });
+  }
+  quizGo(index) {
+    const qz = this.kvGet('quiz'); if (!qz) return;
+    const i = Number.isInteger(index) ? index : qz.index + 1;
+    if (i < 0 || i >= qz.questions.length) return;
+    this.setQuiz({ ...qz, index: i, open: true, reveal: false });
+  }
+  async quizReveal() {
+    const qz = this.kvGet('quiz'); if (!qz) return;
+    this.setQuiz({ ...qz, open: false, reveal: true });
+    await this.flushAnswers(qz, false);
+  }
+  async quizEnd() {
+    const qz = this.kvGet('quiz'); if (!qz) return;
+    await this.flushAnswers(qz, true);
+    this.sql.exec('DELETE FROM answers WHERE run_id = ?', qz.runId);
+    this.setQuiz(null, { kind: 'empty', aid: null, works: [], stage: 0 });
+  }
+  /** 作答寫進 D1(可重複寫,INSERT OR REPLACE);結束時另外記結束時間與座號 → 名字。 */
+  async flushAnswers(qz, final) {
+    const rows = [...this.sql.exec('SELECT seat, question_id, choice, answered_at FROM answers WHERE run_id = ?', qz.runId)];
+    const db = this.env.DB, stmts = rows.map(r => db.prepare('INSERT OR REPLACE INTO quiz_answers (run_id, seat, question_id, choice, answered_at) VALUES (?, ?, ?, ?, ?)').bind(qz.runId, r.seat, r.question_id, r.choice, r.answered_at));
+    if (final) {
+      const names = {};
+      for (const r of this.sql.exec('SELECT seat, name FROM roster WHERE seat IS NOT NULL')) if (r.name) names[r.seat] = r.name;
+      stmts.push(db.prepare('UPDATE quiz_runs SET ended_at = ?, names = ? WHERE id = ?').bind(Date.now(), JSON.stringify(names), qz.runId));
+    }
+    for (let i = 0; i < stmts.length; i += 50) await db.batch(stmts.slice(i, i + 50));
+  }
+  onAnswer(ws, att, msg) {
+    const qz = this.kvGet('quiz');
+    if (!qz || !qz.open || !att.seat) return;
+    const q = qz.questions[qz.index];
+    if (msg.questionId !== q.id || !Number.isInteger(msg.choice) || msg.choice < 0 || msg.choice >= q.choices.length) return;
+    this.sql.exec(`INSERT INTO answers (run_id, seat, question_id, choice, answered_at) VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT(run_id, seat, question_id) DO UPDATE SET choice = excluded.choice, answered_at = excluded.answered_at`, qz.runId, att.seat, q.id, msg.choice, Date.now());
+    ws.send(server.myAnswer(q.id, msg.choice));
+    this.pushQuizStats();
   }
 
   roster() {

@@ -13,6 +13,7 @@ import { createWorkLoader } from '../works/loader.js';
 import { createWorksTable } from '../works/table.js';
 import { createWorksCabinet } from '../works/cabinet.js';
 import { addToTable, toggleOnTable } from '../works/arrange.js';
+import { createQuizTable, LETTERS } from '../quiz/board3d.js';
 
 export const AIDS = {
   wiper: { name: '雨刷', icon: '刷', load: () => import('../aids/wiper.js') },
@@ -24,7 +25,7 @@ export const AIDS = {
   crusher: { name: '壓罐機(彩蛋)', icon: '壓', load: () => import('../aids/crusher.js') },
 };
 
-export function createApp({ renderer, scene, camera, classroom, onProgress, config: config0 = DEFAULT_CLASSROOM, assetBase: assetBase0 = '/files/boards/', worksBase = '/files/works/', works = new Map() }) {
+export function createApp({ renderer, scene, camera, classroom, onProgress, onAnswer, config: config0 = DEFAULT_CLASSROOM, assetBase: assetBase0 = '/files/boards/', worksBase = '/files/works/', works = new Map() }) {
   // 教室設定可以在上課中更新(老師存檔 → configVersion + 1 → setConfig);works 是同一個 Map,內容就地更新
   let config = config0, assetBase = assetBase0;
   const kit = getKit();
@@ -45,7 +46,7 @@ export function createApp({ renderer, scene, camera, classroom, onProgress, conf
     anchor: classroom.anchors.cabinet, loader, catalog: works,
     setDecor: on => classroom.setDecorWorks?.(on),
     // 在作品櫃前用射線點櫃子上的作品 → 出現在中央桌(最多 4 件,超過時取代最早的)
-    onPick: id => { if (G.mode === 'free' && classroom.views.current === 'gallery') { showWorks(addToTable(G.workIds, id)); sfx.button(); } else sfx.limit(); },
+    onPick: id => { if (G.mode === 'free' && !G.quiz && classroom.views.current === 'gallery') { showWorks(addToTable(G.workIds, id)); sfx.button(); } else sfx.limit(); },
   });
   // 進教室時:先載入櫃子的簡化版,接著在背景下載展示組的精細版(規格 8.5)
   const loadCabinet = () => cabinet.show(config.cabinet ?? []).then(() => { ctx.refreshInteract(); return loader.preload((config.showcase ?? []).flat().filter(id => works.has(id)).map(id => [id, 'full'])); });
@@ -81,7 +82,7 @@ export function createApp({ renderer, scene, camera, classroom, onProgress, conf
   classroom.menu.onSelect(id => {
     if (id === '__works') return setMenu('works');
     if (id === '__back') return setMenu('root');
-    if (G.mode !== 'free') { sfx.limit(); return; }  // 跟隨 / 暫停模式由老師決定桌上放什麼
+    if (G.mode !== 'free' || G.quiz) { sfx.limit(); return; }  // 跟隨 / 暫停 / 測驗中由老師決定桌上放什麼
     if (id === '__clearTable') { showWorks([]); return; }
     if (id.startsWith('work:')) { showWorks(toggleOnTable(G.workIds, id.slice(5))); return; }
     select(id);
@@ -93,7 +94,7 @@ export function createApp({ renderer, scene, camera, classroom, onProgress, conf
   const allEggs = [classroom.anchors.toggleEgg, ...classroom.anchors.cans].filter(Boolean);
   const eggTargets = () => (aidList.includes('crusher') ? allEggs : []);
   for (const t of allEggs) {
-    t.traverse(o => { if (o.isMesh) o.userData.touchable = { onTouch: () => { if (G.mode === 'free' && aidList.includes('crusher') && G.currentId !== 'crusher') select('crusher'); } }; });
+    t.traverse(o => { if (o.isMesh) o.userData.touchable = { onTouch: () => { if (G.mode === 'free' && !G.quiz && aidList.includes('crusher') && G.currentId !== 'crusher') select('crusher'); } }; });
   }
 
   // ---------------- 「請看老師」木牌(暫停模式時從桌前升起) ----------------
@@ -266,11 +267,53 @@ export function createApp({ renderer, scene, camera, classroom, onProgress, conf
   }
 
   // ---------------- 老師同步(伺服器狀態) ----------------
+  // ---------------- 測驗(規格 9):中央桌換成題目牌 + 選項牌,黑板中區題目、右區已作答人數 ----------------
+  let quizTable = null, quizProgress = null;
+  function quizBoard() {
+    const q = G.quiz; if (!q?.question) return;
+    classroom.board.setZone('center', { title: q.question.q, lines: q.question.choices.map((c, i) => ({ text: `${LETTERS[i]}  ${c}`, chalk: q.reveal && q.correct === i ? 'yellow' : 'white' })) });
+    quizRight();
+  }
+  function quizRight() {
+    const q = G.quiz; if (!q) return;
+    const p = quizProgress?.questionId === q.questionId ? quizProgress : null;
+    const lines = [{ text: '已作答', chalk: 'white' }, { text: p ? `${p.answered} / ${p.total}` : '…', chalk: 'white' }];
+    if (q.reveal) lines.unshift({ text: `答案:${LETTERS[q.correct]}`, chalk: 'yellow' });
+    classroom.board.setZone('right', { lines });
+  }
+  function enterQuiz(q) {
+    const first = !G.quiz, newQuestion = !G.quiz || G.quiz.questionId !== q.questionId || G.quiz.reveal !== q.reveal;
+    if (first) {
+      if (G.current) { unload(); classroom.anchors.cans?.forEach(c => (c.visible = true)); }
+      if (G.workIds.length) { input.cancelAll(); table.clear(); G.workIds = []; }
+      quizTable = createQuizTable({ onAnswer: (qid, choice) => { sfx.button(); onAnswer?.(qid, choice); } });
+      anchor.add(quizTable.root);
+    }
+    G.quiz = q;
+    quizTable.set(q);
+    if (newQuestion) quizBoard();
+    classroom.menu.setLocked?.(true);
+    ctx.refreshInteract();
+  }
+  function exitQuiz() {
+    if (!G.quiz) return;
+    input.cancelAll();
+    anchor.remove(quizTable.root); quizTable.dispose(); quizTable = null;
+    G.quiz = null; quizProgress = null;
+    const cur = G.pageId; G.pageId = null;                 // 黑板回到原本的頁
+    showPage([G.teacherPage, cur, config.boardPages[0].id].find(id => id && pageFor(config, id)));
+    classroom.menu.setLocked?.(G.mode !== 'free');
+    ctx.refreshInteract();
+  }
+
   function applyServerState(s) {
     if (s.t === 'recenter') { classroom.views.goTo(classroom.views.current); return; }
+    if (s.t === 'quizProgress') { quizProgress = s; if (G.quiz) quizRight(); return; }
+    if (s.t === 'myAnswer') { quizTable?.mark(s.questionId, s.choice); return; }
+    if (s.t && s.t !== 'state') return;
     G.mode = s.mode ?? 'free';
     G.paused = G.mode === 'pause';
-    classroom.menu.setLocked?.(G.mode !== 'free');   // 跟隨 / 暫停:選單的教具變灰
+    classroom.menu.setLocked?.(G.mode !== 'free' || !!G.quiz);   // 跟隨 / 暫停 / 測驗中:選單的教具變灰
     pauseSign.userData.raise(G.paused);
     if (G.paused) { input.cancelAll(); }
     applyAudioState(s.volume ?? 0.8, !!s.muted);
@@ -279,7 +322,10 @@ export function createApp({ renderer, scene, camera, classroom, onProgress, conf
       G.teacherPage = s.boardPage && pageFor(config, s.boardPage) ? s.boardPage : null;
       if (G.teacherPage) showPage(G.teacherPage);
     }
-    if (G.mode !== 'free' && s.table) {
+    // 測驗:不論模式,老師開始測驗就全班進入(規格 6.1:只有老師能切換)
+    if (s.table?.kind === 'quiz' && s.quiz?.question) enterQuiz(s.quiz);
+    else if (G.quiz) exitQuiz();
+    if (G.mode !== 'free' && s.table && s.table.kind !== 'quiz') {
       // 規格 13.1 的中央桌狀態(P5 起由伺服器送)
       const t = s.table;
       if (t.kind === 'works') { const l = (t.works ?? []).slice(0, 4); if (l.join() !== G.workIds.join()) showWorks(l); }
@@ -320,6 +366,7 @@ export function createApp({ renderer, scene, camera, classroom, onProgress, conf
     input.update(now);
     pauseSign.userData.update(dt);
     if (!G.paused) table.update(dt);
+    quizTable?.update(dt);
     if (G.current) {
       if (!G.paused) G.current.update(dt);
       missions.feed(G.currentId, G.current.snapshot?.(), dt);
@@ -334,7 +381,7 @@ export function createApp({ renderer, scene, camera, classroom, onProgress, conf
   }
 
   return {
-    select, unload: () => { unload(); G.pageId = null; classroom.board.clearZones(['center', 'right']); }, setStage, showPage, showWorks, setConfig, get config() { return config; }, get aids() { return aidList; }, table, cabinet, loader, ready, update, applyServerState, interact, input, kit, missions,
+    select, unload: () => { unload(); G.pageId = null; classroom.board.clearZones(['center', 'right']); }, setStage, showPage, showWorks, setConfig, get quizTable() { return quizTable; }, get config() { return config; }, get aids() { return aidList; }, table, cabinet, loader, ready, update, applyServerState, interact, input, kit, missions,
     get state() { return G; },
     get current() { return G.current; },
     badges: () => missions.list(),

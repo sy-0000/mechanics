@@ -1,6 +1,7 @@
 // 老師頁(規格 v3 第 14 節)。P5 先做:登入 / 註冊、我的教室(建立、匯入、匯出、換代碼、刪除)、上課控場。
 // 教室編輯器(黑板、作品櫃、測驗、名冊)、待核准作品、測驗結果在 P9。
 import { decode, teacher as T, MAX_SERVER_MESSAGE_BYTES } from '../net/protocol.js';
+const LETTERS = ['A', 'B', 'C', 'D'];
 import { BADGES } from '../teach/missions.js';
 import { api, esc, downloadJson, STYLE } from './common.js';
 import { createWorkLoader } from '../works/loader.js';
@@ -90,6 +91,7 @@ async function home(msg = '') {
         <div class="row">
           <button class="primary" data-act="live">上課</button>
           <button data-act="cabinet">作品櫃</button>
+          <button data-act="quiz">測驗結果</button>
           <button data-act="export">匯出</button>
           <button data-act="code">換代碼</button>
           <button class="danger" data-act="delete">刪除</button>
@@ -113,6 +115,7 @@ async function home(msg = '') {
       const act = e.target.dataset?.act; if (!act) return;
       if (act === 'live') return live(id);
       if (act === 'cabinet') return cabinetView(id);
+      if (act === 'quiz') return quizResults(id);
       if (act === 'export') { const x = await api('GET', `/api/classrooms/${id}`); if (x.ok) downloadJson(x.data.classroom.config, `classroom-${c.code}.json`); return; }
       if (act === 'code') { if (!confirm(`換掉教室代碼 ${c.code}?舊代碼會立刻失效。`)) return; const x = await api('POST', `/api/classrooms/${id}/code`); x.ok ? home() : err(x.data.message); return; }
       if (act === 'delete') { if (!confirm(`刪除「${c.title}」?這間教室的學生作品、黑板圖片與測驗紀錄會一起刪除,無法復原。`)) return; const x = await api('DELETE', `/api/classrooms/${id}`); x.ok ? home() : err(x.data.message); }
@@ -125,7 +128,7 @@ async function live(id) {
   const r = await api('GET', `/api/classrooms/${id}`);
   if (!r.ok) return home(r.data.message);
   const room = r.data.classroom, cfg = room.config;
-  let state = null, roster = [], ws = null, closedByUs = false;
+  let state = null, roster = [], ws = null, closedByUs = false, stats = null, note2 = '';
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
   function connect() {
     ws = new WebSocket(`${proto}://${location.host}/ws?code=${encodeURIComponent(room.code)}&role=teacher`);
@@ -133,6 +136,9 @@ async function live(id) {
       const { ok, msg } = decode(ev.data, MAX_SERVER_MESSAGE_BYTES); if (!ok) return;
       if (msg.t === 'state') state = msg;
       if (msg.t === 'roster') roster = msg.roster;
+      if (msg.t === 'quizStats') stats = msg;
+      if (msg.t === 'error') note2 = msg.reason;
+      if (msg.t === 'state' && !msg.quiz?.runId) stats = null;
       render();
     };
     ws.onclose = ev => { if (closedByUs) return; state = null; render(ev.code === 4004 ? '這間教室已被刪除' : '連線中斷,3 秒後重新連線…'); if (ev.code !== 4004) setTimeout(connect, 3000); };
@@ -157,6 +163,7 @@ async function live(id) {
           <button data-empty class="${t.kind === 'empty' ? 'active' : ''}">空桌</button></div>
         ${(cfg.showcase ?? []).length ? `<div class="row">${cfg.showcase.map((g, i) => `<button data-show="${i}" class="${t.kind === 'works' && t.works.join() === g.join() ? 'active' : ''}">展示組 ${i + 1}(${g.length} 件)</button>`).join('')}</div>` : ''}
         <p class="hint">中央桌的變更在「跟隨 / 暫停」模式時套用到學生。</p></section>
+      ${quizPanel(s)}
       <section class="card"><h3>黑板</h3><div class="row">
         <button data-page="" class="${!s.boardPage ? 'active' : ''}">跟著教具</button>
         ${cfg.boardPages.map(p => `<button data-page="${esc(p.id)}" class="${s.boardPage === p.id ? 'active' : ''}">${esc(p.left.title)}</button>`).join('')}</div></section>
@@ -181,9 +188,53 @@ async function live(id) {
     app.querySelector('#recenter').onclick = () => ws.send(T.recenter());
     app.querySelector('#volume').onchange = e => cmd({ volume: Number(e.target.value) });
     app.querySelector('#mute').onclick = () => cmd({ muted: !s.muted });
+    app.querySelectorAll('[data-quiz]').forEach(b => (b.onclick = () => {
+      const a = b.dataset.quiz; note2 = '';
+      if (a === 'start') ws.send(T.quizStart(Number(b.dataset.i ?? 0)));
+      if (a === 'go') ws.send(T.quizNext(Number(b.dataset.i)));
+      if (a === 'next') ws.send(T.quizNext());
+      if (a === 'reveal') ws.send(T.quizReveal());
+      if (a === 'end' && confirm('結束測驗?結果會存起來,可以在「測驗結果」匯出。')) ws.send(T.quizEnd());
+    }));
+    app.querySelector('[data-quiz-results]')?.addEventListener('click', () => { closedByUs = true; clearInterval(ping); ws?.close(); quizResults(id); });
+  }
+  /** 測驗控制(規格 9):開始 / 第 n 題 / 公布答案 / 下一題 / 結束;即時人數與各選項人數。 */
+  function quizPanel(s) {
+    const qs = cfg.quiz ?? [];
+    if (!qs.length) return '<section class="card"><h3>測驗</h3><p class="hint">這間教室還沒有題目(可以用匯入 classroom.json 加入 quiz;題目編輯器在之後的版本)。</p></section>';
+    const q = s.quiz;
+    if (!q?.runId) return `<section class="card"><h3>測驗(${qs.length} 題)</h3><div class="row">
+      <button class="primary" data-quiz="start" data-i="0">開始測驗</button>${qs.map((x, i) => `<button class="small" data-quiz="start" data-i="${i}" title="${esc(x.q)}">從第 ${i + 1} 題</button>`).join('')}
+      <span class="grow"></span><button class="small" data-quiz-results>測驗結果</button></div><p class="err">${esc(note2)}</p></section>`;
+    const st = stats?.questionId === q.questionId ? stats : null, max = Math.max(1, ...(st?.counts ?? [0]));
+    return `<section class="card"><h3>測驗中:第 ${q.index + 1} / ${q.count} 題 ${q.reveal ? '(已公布答案)' : q.open ? '(作答中)' : ''}</h3>
+      <p style="font-size:1.15rem;margin:6px 0">${esc(q.question.q)}</p>
+      <div class="col" style="max-width:none;gap:6px">${q.question.choices.map((c, i) => `<div class="row" style="gap:8px">
+        <b style="width:1.5em">${LETTERS[i]}</b><span style="width:12em">${esc(c)}${q.reveal && q.correct === i ? ' ✓' : ''}</span>
+        <span style="display:inline-block;height:18px;border-radius:4px;background:${q.reveal && q.correct === i ? '#4E7A5A' : '#C8B795'};width:${((st?.counts[i] ?? 0) / max) * 260}px"></span><span>${st?.counts[i] ?? 0} 人</span></div>`).join('')}</div>
+      <p class="hint">已作答 ${st?.answered ?? 0} / ${st?.total ?? 0}</p>
+      <div class="row">${q.reveal ? '' : '<button class="primary" data-quiz="reveal">公布答案</button>'}
+        ${q.index + 1 < q.count ? '<button data-quiz="next">下一題</button>' : ''}
+        ${Array.from({ length: q.count }, (_, i) => `<button class="small ${i === q.index ? 'active' : ''}" data-quiz="go" data-i="${i}">${i + 1}</button>`).join('')}
+        <span class="grow"></span><button class="danger" data-quiz="end">結束測驗</button></div></section>`;
   }
   render();
   connect();
+}
+
+// ---------------- 測驗結果(每次測驗的統計與 CSV) ----------------
+async function quizResults(id) {
+  const [cr, rr] = await Promise.all([api('GET', `/api/classrooms/${id}`), api('GET', `/api/classrooms/${id}/quiz-runs`)]);
+  if (!cr.ok) return home(cr.data.message);
+  const runs = rr.data.runs ?? [];
+  app.innerHTML = `<header class="row"><button id="back">‹ 我的教室</button><h1>測驗結果:${esc(cr.data.classroom.config.title)}</h1></header>
+    ${runs.map(r => `<section class="card"><div class="row"><h3>${new Date(r.startedAt).toLocaleString('zh-TW')}</h3><span class="hint">${r.endedAt ? '' : '(未結束)'}</span><span class="grow"></span>
+      <a class="button" href="/api/quiz/${esc(r.id)}/export" download>匯出 CSV</a></div>
+      <p class="hint">${r.questions} 題 · ${r.participants} 人作答 · 平均 ${r.average ?? '—'} 分</p>
+      <table><thead><tr><th>題目</th><th>作答</th><th>答對</th><th>答對率</th></tr></thead><tbody>
+      ${r.perQuestion.map((q, i) => `<tr><td>${i + 1}. ${esc(q.q)}</td><td>${q.answered}</td><td>${q.correct}</td><td>${q.answered ? Math.round((q.correct / q.answered) * 100) + '%' : '—'}</td></tr>`).join('')}
+      </tbody></table></section>`).join('') || '<p class="hint">還沒有測驗紀錄。</p>'}`;
+  app.querySelector('#back').onclick = () => home();
 }
 
 
