@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | P0 清理 | 移除進階數學與即時數值;`boardContent.js` → `default-classroom.json`;`classroomSchema.js` | ✅ |
 | P1 場景模板化 | `src/scenes/workshop/`、registry、app 讀教室設定 | ✅ |
-| P2 黑板新版 | 左塊主題版式、中右文字 / 圖片、多頁 | ⬜ |
+| P2 黑板新版 | 左塊主題版式、中右文字 / 圖片、多頁 | ✅ |
 | P3 射線與選單 | 手把 / 手勢射線、選單新項目、`gallery` 站位 | ⬜ |
 | P4 中央桌與作品顯示 | 1–4 件排列、名牌、轉盤、作品櫃 12 位、GLB 載入 | ⬜ |
 | P5 後端基礎 | D1 / R2、migration、管理員、邀請碼、老師帳號、教室 CRUD、`ClassroomLive` | ⬜ |
@@ -18,7 +18,7 @@
 | P9 老師頁 | 背包式作品選擇、黑板預覽、控場整合 | ⬜ |
 | P10 管理頁 | 學期審查、用量統計 | ⬜ |
 
-**下一步:P2 黑板新版**(等使用者確認 P1 後開始)。
+**下一步:P3 射線與選單**(等使用者確認 P2 後開始)。
 
 ### P0 清理
 
@@ -39,6 +39,16 @@
 - [x] 範例設定 `public/samples/classroom-sample.json`(3 個教具、自訂頁、右區文字)。
 - [x] 驗證:`npm test` 83 項通過(新增 `tests/scenes.test.js` 8 項:registry 與 schema 場景清單一致、設定載入 / 退回 / 路徑限制、初始教具);`npm run build`、`npm run palette`、`board-check.mjs` 通過。
 - [x] 截圖比對:預設設定下 draw calls / 三角面與 P0 完全相同(工作桌 680 / 1,393,093;黑板 394 / 883,574),畫面 RMSE 0.5%(雨刷)、1.1%(齒輪黑板),差異來自微塵與動畫時間。範例設定:選單只剩齒輪、時鐘、雨刷,黑板顯示範例頁(`p1-sample-menu.jpg`、`p1-sample-board.jpg`)。
+
+### P2 黑板新版
+
+- [x] 左塊主題固定版式(`ChalkZone` 的 `{ topic }`):標題可換行、每行底線;重點用粉筆圓點,續行對齊文字。
+- [x] 中右區圖片(`{ image }`):等比置中、寫入時淡入、擦掉時板擦掃過;app 依 `assetBase` 載入 `brd_xxx.webp`(快取;失敗顯示「(圖片無法載入)」)。
+- [x] 上傳前處理 `src/app/boardImage.js`:檔案檢查(PNG / JPG / WebP ≤ 2 MB)、縮到分區比例(中區最寬 2048、右區 1536)、粉筆灰濾鏡、轉 WebP(P9 老師頁使用)。範例圖片由 `scripts/make-sample-boards.mjs` 經同一套處理產生。
+- [x] 多頁:`showPage()`;協定加 `boardPage`(老師翻頁全員同步,自由模式也同步;Worker 擋掉不合法 id)。老師頁的翻頁按鈕在 P9(要先有教室設定)。
+- [x] 上下標、分數的字不小於 4 cm(原本右區分數裡的下標只有 3.1 cm)。
+- [x] 驗證:`npm test` 91 項通過(新增 `tests/board.test.js` 8 項;DO 整合測試多一項翻頁,需 `wrangler dev`);`board-check.mjs` 預設教室七頁、範例教室四頁、上限測試(`public/samples/classroom-limits.json`)全部合格;瀏覽器實測翻頁規則(教具同名頁、老師指定後鎖定、不存在的頁解除鎖定)。
+- [x] 截圖:`p2-text-text`、`p2-image-text`、`p2-text-image`、`p2-left-only`(範例教室),`p2-default-wiper`(預設教室的新左塊)。
 
 ---
 

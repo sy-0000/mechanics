@@ -128,6 +128,8 @@ export class Room extends DurableObject {
         for (const k of CMD_KEYS) {
           if (msg[k] !== undefined) s[k] = msg[k];
         }
+        // 黑板頁 id:null 或 1–32 個英數 / 底線 / 連字號,其他值丟掉
+        if (s.boardPage !== null && !(typeof s.boardPage === 'string' && /^[A-Za-z0-9_-]{1,32}$/.test(s.boardPage))) s.boardPage = null;
         if (msg.view !== undefined) s.viewSeq = (s.viewSeq || 0) + 1; // 每次「全員看黑板 / 回到工作桌」都重新觸發
         s.seq = (s.seq || 0) + 1;
         this.setState(s);

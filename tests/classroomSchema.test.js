@@ -138,11 +138,12 @@ describe('validateClassroom', () => {
   });
 });
 
-describe('黑板頁 → 粉筆排版內容(P0 過渡)', () => {
-  it('左塊:標題 + 重點加「・」', () => {
-    expect(leftContent({ title: 'T', points: ['a', 'b'] })).toEqual({ title: 'T', lines: [{ text: '・a', chalk: 'white' }, { text: '・b', chalk: 'white' }] });
+describe('黑板頁 → 粉筆排版內容', () => {
+  it('左塊:主題版式', () => {
+    expect(leftContent({ title: 'T', points: ['a', 'b'] })).toEqual({ topic: { title: 'T', points: ['a', 'b'] } });
+    expect(leftContent(null)).toBeNull();
   });
-  it('中右區:文字轉行;null 與圖片(P2 前)為空白', () => {
+  it('中右區:文字轉行;null 與圖片(另外載入)不產生文字', () => {
     expect(zoneContent({ type: 'text', lines: ['x'] })).toEqual({ lines: [{ text: 'x', chalk: 'white' }] });
     expect(zoneContent(null)).toBeNull();
     expect(zoneContent({ type: 'image', asset: 'brd_1' })).toBeNull();

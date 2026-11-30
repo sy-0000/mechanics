@@ -14,13 +14,13 @@ export async function boot({ name = '', room = '', clientId, quality, debug = fa
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.03, 200);
   // 教室設定 → 場景模板 → 教具整合層
-  const { config, source, errors } = await loadClassroomConfig({ path: configPath });
+  const { config, source, errors, assetBase } = await loadClassroomConfig({ path: configPath });
   if (errors.length) console.warn('[config] 教室設定無效,改用預設教室', errors);
   const sceneMod = await loadScene(config.scene);
   const classroom = await sceneMod.createScene({ renderer, scene, camera, options: { quality, debug } });
 
   let sync = null;
-  const app = createApp({ renderer, scene, camera, classroom, config, onProgress: () => sync?.sendProgress(app.state.currentId, app.state.stage ?? 0, app.badges()) });
+  const app = createApp({ renderer, scene, camera, classroom, config, assetBase, onProgress: () => sync?.sendProgress(app.state.currentId, app.state.stage ?? 0, app.badges()) });
   if (room) {
     sync = createSync({
       room, name, clientId,

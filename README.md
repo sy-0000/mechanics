@@ -59,7 +59,7 @@ npm run deploy
 
 ## 使用者可以補的資料
 
-- 黑板內容與教具清單:`src/scenes/workshop/default-classroom.json`(格式見 `docs/spec-v3.md` 第 5 節)。開發時可用 `/?skip=1&config=/samples/classroom-sample.json` 載入其他設定檔(放在 `public/` 底下)。
+- 黑板內容與教具清單:`src/scenes/workshop/default-classroom.json`(格式見 `docs/spec-v3.md` 第 5 節)。開發時可用 `/?skip=1&config=/samples/classroom-sample.json` 載入其他設定檔(放在 `public/` 底下)。範例教室的黑板圖片在 `public/samples/boards/`,用 `node scripts/make-sample-boards.mjs` 重新產生;`CONFIG=/samples/classroom-limits.json node scripts/board-check.mjs` 檢查上限內容的字高。
 - `assets/audio/`:同名音檔會取代合成音效,名稱見該資料夾的 README。
 
 ## 文件

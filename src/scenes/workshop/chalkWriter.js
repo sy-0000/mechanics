@@ -3,7 +3,10 @@ import fontUrl from '../../assets/fonts/chalk-tc.woff2?url';
 import symUrl from '../../assets/fonts/greek-sym.woff2?url';
 import { rng } from '../../materials/canvasTex.js';
 
-// 粉筆排版器:把 { title, lines:[{text, chalk}] } 以手寫粉筆質感畫到黑板分區的 canvas 上。
+// 粉筆排版器:把下列三種內容以手寫粉筆質感畫到黑板分區的 canvas 上。
+//   { title, lines:[{text, chalk}] }   一般文字(中右區)
+//   { topic: { title, points:[…] } }   左塊主題:固定版式(標題 + 底線 + 圓點重點,續行對齊文字)
+//   { image }                          圖片(ImageBitmap / HTMLImageElement / canvas),等比置中,寫入時淡入
 // text 標記:x^{2}、F_{in}、\frac{a}{b}、\color{orange}{…}。單字元也可寫成 x^2、F_1。
 
 export const CHALK_COLORS = {
@@ -59,6 +62,9 @@ function drawMark(ctx, ch, x, y, size) {
   ctx.stroke(); ctx.restore();
 }
 
+/** 上下標、分數的字不小於這個像素(= MIN_GLYPH_M × 分區的 ppm;排版前由 ChalkZone 設定)。 */
+let MIN_PX = 0;
+
 /** 量測 token 串:回傳 {w, asc, desc}(像素)。draw=true 時同時繪製。 */
 function layout(ctx, tokens, size, x, y, draw) {
   let w = 0, asc = size * 0.82, desc = size * 0.22, min = Infinity;
@@ -81,12 +87,12 @@ function layout(ctx, tokens, size, x, y, draw) {
       if (draw) ctx.fillStyle = prev;
       w += m.w; asc = Math.max(asc, m.asc); desc = Math.max(desc, m.desc); min = Math.min(min, m.min);
     } else if (tk.t === 'sup' || tk.t === 'sub') {
-      const s2 = size * 0.62, dy = tk.t === 'sup' ? -size * 0.42 : size * 0.2;
+      const s2 = Math.max(size * 0.62, MIN_PX), dy = tk.t === 'sup' ? -size * 0.42 : size * 0.2;
       const m = layout(ctx, tk.c, s2, x + w + size * 0.02, y + dy, draw);
       w += m.w + size * 0.06; min = Math.min(min, m.min);
       if (tk.t === 'sup') asc = Math.max(asc, size * 0.42 + m.asc); else desc = Math.max(desc, size * 0.2 + m.desc);
     } else if (tk.t === 'frac') {
-      const s2 = size * 0.78;
+      const s2 = Math.max(size * 0.78, MIN_PX);
       const ma = layout(ctx, tk.a, s2, 0, 0, false), mb = layout(ctx, tk.b, s2, 0, 0, false);
       min = Math.min(min, ma.min, mb.min);
       const fw = Math.max(ma.w, mb.w) + size * 0.25, barY = y - size * 0.3;
@@ -145,15 +151,15 @@ function atomize(tokens, atoms = []) {
 }
 const isBlank = a => a.length === 1 && ((a[0].t === 'txt' && !a[0].s.trim()) || (a[0].t === 'col' && isBlank(a[0].k)));
 /** 把含標記的一行拆成可換行的單位(中文逐字、英數一段、上下標與分數黏在前一個單位),再貪婪換行。 */
-function wrapTokens(ctx, tokens, size, maxW) {
+function wrapTokens(ctx, tokens, size, maxW, contIndent = true) {
   const atoms = atomize(tokens);
   const rows = []; let cur = [], curW = 0;
-  const indent = [{ t: 'txt', s: '　' }], indW = layout(ctx, indent, size, 0, 0, false).w;
+  const indent = contIndent ? [{ t: 'txt', s: '　' }] : [], indW = contIndent ? layout(ctx, indent, size, 0, 0, false).w : 0;
   for (const a of atoms) {
     const blank = isBlank(a);
     const w = layout(ctx, a, size, 0, 0, false).w;
     if (cur.length && curW + w > maxW && !blank) { rows.push(cur); cur = [...indent]; curW = indW; }
-    if (blank && cur.length <= 1 && rows.length) continue;
+    if (blank && cur.length <= indent.length && rows.length) continue;
     cur.push(...a); curW += w;
   }
   if (cur.length) rows.push(cur);
@@ -230,8 +236,17 @@ export class ChalkZone {
   /** 排版:回傳 {items, scale, pad}。太寬的行自動換行;太長時先縮行距、再縮字,但最小字高不低於 MIN_GLYPH_M。 */
   build(content) {
     const ctx = this.ctx, ppm = this.ppm, st = this.style;
+    MIN_PX = MIN_GLYPH_M * ppm;
     const pad = st.pad * ppm, maxW = this.canvas.width - pad * 2, H = this.canvas.height - pad;
     const rows = [];
+    if (content.image) {
+      const im = content.image, iw = im.width, ih = im.height;
+      const k = Math.min(maxW / iw, (H - pad) / ih);
+      const w = iw * k, h = ih * k;
+      this.metrics = { minGlyphM: null, overflow: false, scale: 1, rows: 0, image: true, wide: [] };
+      return { items: [], image: { im, x: (maxW - w) / 2, y: pad + (H - pad - h) / 2, w, h }, scale: 1, pad };
+    }
+    if (content.topic) return this.buildTopic(content.topic, pad, maxW, H);
     const add = (tokens, sizeM, color, gapM, extra = {}) => {
       const size = sizeM * ppm;
       const w = layout(ctx, tokens, size, 0, 0, false).w;
@@ -248,9 +263,31 @@ export class ChalkZone {
         parts.forEach((p, i) => rows.push({ tokens: [{ t: 'txt', s: (i ? '　' : '') + p }], size: size * ppm, color, gap: i === parts.length - 1 ? st.gap : st.gap * 0.25 }));
       } else add(parseMarkup(line.text), size, color, st.gap);
     }
+    return this.fit(rows, pad, maxW, H);
+  }
+
+  /** 左塊主題版式:標題(可換行、每行底線)、圓點重點(懸掛縮排,續行對齊文字)。 */
+  buildTopic(topic, pad, maxW, H) {
+    const ctx = this.ctx, ppm = this.ppm, st = this.style, rows = [];
+    const ts = st.title * ppm, ps = st.line * ppm;
+    for (const [i, p] of wrapTokens(ctx, parseMarkup(topic.title ?? ''), ts, maxW, false).entries()) {
+      rows.push({ tokens: p, size: ts, color: CHALK_COLORS.white, gap: st.gap * 0.25, underline: true, first: i === 0 });
+    }
+    if (rows.length) rows[rows.length - 1].gap = st.gap * 2;
+    const textX = ps * 1.1;
+    (topic.points ?? []).forEach((pt, j) => {
+      const parts = wrapTokens(ctx, parseMarkup(pt), ps, maxW - textX, false);
+      parts.forEach((p, i) => rows.push({ tokens: p, size: ps, color: CHALK_COLORS.white, textX, bullet: i === 0, gap: i === parts.length - 1 ? st.gap * 1.2 : st.gap * 0.2 }));
+    });
+    return this.fit(rows, pad, maxW, H);
+  }
+
+  /** 放進分區:太長時先縮行距、再縮字(最小字高 ≥ MIN_GLYPH_M),記錄 metrics。 */
+  fit(rows, pad, maxW, H) {
+    const ctx = this.ctx, ppm = this.ppm;
     const place = k => {
       let y = pad;
-      for (const r of rows) { const m = layout(ctx, r.tokens, r.size, 0, 0, false); y += m.asc; r.y = y; r.w = m.w; r.min = m.min; y += m.desc + r.gap * k * ppm; }
+      for (const r of rows) { const m = layout(ctx, r.tokens, r.size, 0, 0, false); y += m.asc; r.y = y; r.w = m.w + (r.textX ?? 0); r.min = m.min; y += m.desc + r.gap * k * ppm; }
       return y;
     };
     let y = place(1);
@@ -272,7 +309,12 @@ export class ChalkZone {
     ctx.clearRect(0, 0, W, H);
     ctx.drawImage(this.smear, 0, 0);
     if (content) {
-      const { items, scale, pad } = this.build(content);
+      const { items, scale, pad, image } = this.build(content);
+      if (image) {
+        ctx.save(); ctx.globalAlpha = writeK * 0.88;   // 略透出板面,白紙在暗黑板上不刺眼
+        ctx.drawImage(image.im, pad + image.x, image.y, image.w, image.h);
+        ctx.restore();
+      }
       ctx.save(); ctx.translate(pad, 0); ctx.scale(scale, scale);
       const n = items.length;
       items.forEach((it, i) => {
@@ -299,13 +341,16 @@ export class ChalkZone {
   }
 
   drawChalkLine(it, reveal, idx) {
+    MIN_PX = MIN_GLYPH_M * this.ppm;
     const ctx = this.ctx, ink = this.ink, g = ink.getContext('2d');
     const lineH = Math.ceil(it.size * 2.2);
     if (ink.height < lineH) ink.height = lineH;
     g.clearRect(0, 0, ink.width, ink.height);
     const base = it.size * 1.25;
     g.fillStyle = it.color;
-    layout(g, it.tokens, it.size, 4, base, true);
+    const tx = 4 + (it.textX ?? 0);
+    layout(g, it.tokens, it.size, tx, base, true);
+    if (it.bullet) { g.beginPath(); g.arc(4 + it.size * 0.38, base - it.size * 0.32, it.size * 0.13, 0, Math.PI * 2); g.fill(); }
     if (it.underline) g.fillRect(4, base + it.size * 0.25, it.w, Math.max(2, it.size * 0.05));
     // 粉筆顆粒:固定亂數(依行內容),每次重繪一致,不閃爍
     const r = rng(hash(it.tokens.map(t => t.s ?? t.t).join('') + idx));

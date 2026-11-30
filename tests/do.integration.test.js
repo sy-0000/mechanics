@@ -94,6 +94,15 @@ describe.skipIf(!serverUp)('Durable Object(wrangler dev)', () => {
     await s1.next((m) => m.t === 'state' && m.view === 'bench');
   });
 
+  it('黑板翻頁全員同步;不合法的頁 id 變成 null', async () => {
+    teacher.send(enc('cmd', { boardPage: 'p2' }));
+    const a = await s1.next((m) => m.t === 'state' && m.boardPage === 'p2');
+    expect(a.boardPage).toBe('p2');
+    teacher.send(enc('cmd', { boardPage: '<script>' }));
+    const b = await s2.next((m) => m.t === 'state' && m.seq > a.seq);
+    expect(b.boardPage).toBeNull();
+  });
+
   it('名冊包含兩位學生,progress 更新徽章', async () => {
     s1.send(enc('progress', { level: 'wiper', stage: 2, badges: ['wiper:hand-wipe'] }));
     const r = await teacher.next((m) => m.t === 'roster'

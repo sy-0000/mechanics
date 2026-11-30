@@ -73,6 +73,7 @@ describe('協定:預設狀態與訊息建構', () => {
     expect(s.level).toBe('wiper');
     expect(s.view).toBe('bench');
     expect(s).not.toHaveProperty('advanced');
+    expect(s.boardPage).toBeNull();
     expect(s).not.toHaveProperty('scroll');
   });
   it('teacher.cmd 可編碼完整指令', () => {

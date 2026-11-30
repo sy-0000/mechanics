@@ -6,7 +6,7 @@ import { createInput } from './input.js';
 import { createHaptics } from '../audio/haptics.js';
 import { sfx, motorStop, applyAudioState } from '../audio/sfx.js';
 import DEFAULT_CLASSROOM from '../scenes/workshop/default-classroom.json';
-import { leftContent, zoneContent, pageFor } from './boardPages.js';
+import { leftContent, zoneContent, pageFor, assetUrl } from './boardPages.js';
 import { MISSIONS, createMissionTracker } from '../teach/missions.js';
 
 export const AIDS = {
@@ -19,7 +19,7 @@ export const AIDS = {
   crusher: { name: '壓罐機(彩蛋)', icon: '壓', load: () => import('../aids/crusher.js') },
 };
 
-export function createApp({ renderer, scene, camera, classroom, onProgress, config = DEFAULT_CLASSROOM }) {
+export function createApp({ renderer, scene, camera, classroom, onProgress, config = DEFAULT_CLASSROOM, assetBase = '/files/boards/' }) {
   const kit = getKit();
   const interact = createInteractionManager();
   const haptics = createHaptics(renderer);
@@ -111,8 +111,8 @@ export function createApp({ renderer, scene, camera, classroom, onProgress, conf
       G.current = aid; G.currentId = id;
       missions.resetMemory(id);
       setStage(stage ?? aid.defaultStage ?? 0);
-      // 有同 id 的黑板頁就翻到那一頁;沒有就保留目前這頁
-      if (pageFor(config, id)) showPage(id);
+      // 老師沒有指定黑板頁時:有同 id 的頁就翻到那一頁,沒有就保留目前這頁
+      if (!G.teacherPage && pageFor(config, id)) showPage(id);
       // 彩蛋:教室桌邊的三個空鐵罐「搬」到壓罐機上
       classroom.anchors.cans?.forEach(c => (c.visible = id !== 'crusher'));
       ctx.refreshInteract();
@@ -141,16 +141,36 @@ export function createApp({ renderer, scene, camera, classroom, onProgress, conf
   function setStage(i) { G.stage = i; G.current?.setStage?.(i); }
 
   // ---------------- 黑板頁 ----------------
-  /** 翻到某一頁:三區各自擦掉再寫(左塊主題、中右區文字;null 或圖片先留白)。回傳是否有這頁。 */
+  /** 翻到某一頁:三區各自擦掉再寫(左塊主題、中右區文字或圖片、null 留白)。回傳是否有這頁。 */
   function showPage(pageId) {
-    const page = config.boardPages.find(p => p.id === pageId);
+    const page = pageFor(config, pageId);
     if (!page) return false;
     if (G.pageId === pageId) return true;
     G.pageId = pageId;
     const b = classroom.board;
     b.setZone('left', leftContent(page.left));
-    for (const z of ['center', 'right']) { const c = zoneContent(page[z]); if (c) b.setZone(z, c); else b.clearZones([z]); }
+    for (const z of ['center', 'right']) {
+      const part = page[z];
+      if (part?.type === 'image') {
+        b.clearZones([z]);                                    // 先擦掉,圖片載好再貼上
+        loadImage(part.asset).then(image => { if (G.pageId === pageId) b.setZone(z, { image }); })
+          .catch(() => { if (G.pageId === pageId) b.setZone(z, { lines: [{ text: '(圖片無法載入)', chalk: 'white' }] }); });
+      } else {
+        const c = zoneContent(part); if (c) b.setZone(z, c); else b.clearZones([z]);
+      }
+    }
     return true;
+  }
+  const images = new Map();   // 黑板圖片快取(asset → Promise<ImageBitmap>)
+  function loadImage(asset) {
+    if (!images.has(asset)) {
+      const url = assetUrl(assetBase, asset);
+      const p = url ? fetch(url).then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.blob(); }).then(bl => createImageBitmap(bl))
+        : Promise.reject(new Error('bad asset'));
+      p.catch(() => images.delete(asset));                    // 失敗不快取,下次翻頁再試
+      images.set(asset, p);
+    }
+    return images.get(asset);
   }
 
   // ---------------- 任務完成 ----------------
@@ -200,6 +220,11 @@ export function createApp({ renderer, scene, camera, classroom, onProgress, conf
     pauseSign.userData.raise(G.paused);
     if (G.paused) { input.cancelAll(); }
     applyAudioState(s.volume ?? 0.8, !!s.muted);
+    // 黑板頁:老師切頁時全員同步(自由模式也一樣,學生不能自己翻頁);老師指定後,換教具不再自動翻頁
+    if (s.boardPage !== undefined) {
+      G.teacherPage = s.boardPage && pageFor(config, s.boardPage) ? s.boardPage : null;
+      if (G.teacherPage) showPage(G.teacherPage);
+    }
     if (G.mode !== 'free') {
       if (s.level && s.level !== G.currentId) select(s.level, { stage: s.stage });
       else if (s.stage !== undefined && s.stage !== G.stage) setStage(s.stage);
