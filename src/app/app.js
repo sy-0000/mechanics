@@ -1,11 +1,12 @@
-// 教室 + 教具的整合核心:選單、教具載入 / 卸載、黑板三區、進階數學、任務、老師同步、vr-baked 陰影。
+// 教室 + 教具的整合核心:選單、教具載入 / 卸載、黑板三區(內容來自教室設定的 boardPages)、任務、老師同步、vr-baked 陰影。
 import * as THREE from 'three';
 import { getKit, contactShadow, FONT } from '../aids/kit.js';
 import { createInteractionManager } from '../interact.js';
 import { createInput } from './input.js';
 import { createHaptics } from '../audio/haptics.js';
 import { sfx, motorStop, applyAudioState } from '../audio/sfx.js';
-import { BOARD } from '../teach/boardContent.js';
+import DEFAULT_CLASSROOM from '../scenes/workshop/default-classroom.json';
+import { leftContent, zoneContent, pageFor } from './boardPages.js';
 import { MISSIONS, createMissionTracker } from '../teach/missions.js';
 import { ALL_AIDS } from '../net/protocol.js';
 
@@ -18,15 +19,14 @@ export const AIDS = {
   driver: { name: '電動起子', icon: '起', load: () => import('../aids/driver.js') },
   crusher: { name: '壓罐機(彩蛋)', icon: '壓', load: () => import('../aids/crusher.js') },
 };
-const ADV_ID = '__advanced';
 
-export function createApp({ renderer, scene, camera, classroom, onProgress }) {
+export function createApp({ renderer, scene, camera, classroom, onProgress, config = DEFAULT_CLASSROOM }) {
   const kit = getKit();
   const interact = createInteractionManager();
   const haptics = createHaptics(renderer);
   const anchor = classroom.anchors.teachingAid;
 
-  const G = { mode: 'free', paused: false, advanced: false, current: null, currentId: null, prevId: null, busy: false, stage: null, viewSeq: 0 };
+  const G = { mode: 'free', paused: false, current: null, currentId: null, prevId: null, busy: false, stage: null, viewSeq: 0 };
   const missions = createMissionTracker({ onComplete: (aid, m, key) => onMission(aid, m, key) });
 
   // 教具互動在暫停時停用
@@ -41,19 +41,11 @@ export function createApp({ renderer, scene, camera, classroom, onProgress }) {
     refreshInteract: () => interact.refresh([anchor, ...eggTargets]),
     missionDone: key => missions.isDone(key),
     get from() { return G.prevId; },
-    get advanced() { return G.advanced; },
   };
 
   // ---------------- 選單 ----------------
-  function menuItems() {
-    return [
-      ...ALL_AIDS.map(id => ({ id, name: AIDS[id].name, icon: AIDS[id].icon })),
-      { id: ADV_ID, name: G.advanced ? '進階數學:關閉' : '進階數學:開啟', icon: '∑' },
-    ];
-  }
-  classroom.menu.setItems(menuItems());
+  classroom.menu.setItems(ALL_AIDS.map(id => ({ id, name: AIDS[id].name, icon: AIDS[id].icon })));
   classroom.menu.onSelect(id => {
-    if (id === ADV_ID) { if (G.mode === 'free') setAdvanced(!G.advanced); else sfx.limit(); return; }
     if (G.mode !== 'free') { sfx.limit(); return; }  // 跟隨 / 暫停模式由老師決定教具
     select(id);
   });
@@ -91,8 +83,8 @@ export function createApp({ renderer, scene, camera, classroom, onProgress }) {
     draw();
     const W = 0.15, H = W * cell.h / cell.w;
     const b = kit.body('missionCard');
-    b.add(new THREE.PlaneGeometry(W, H), { rect: cell.rect, color: '#ffffff', keep: 1 });
-    b.add(new THREE.BoxGeometry(W + 0.008, H + 0.008, 0.003), { color: '#B9A98C', sw: 'wood', pos: [0, 0, -0.0018], keep: 1 });
+    b.add(new THREE.PlaneGeometry(W, H), { rect: cell.rect, color: '#ffffff' });
+    b.add(new THREE.BoxGeometry(W + 0.008, H + 0.008, 0.003), { color: '#B9A98C', sw: 'wood', pos: [0, 0, -0.0018] });
     const mesh = b.build({ cast: false });
     mesh.rotation.x = -Math.PI / 2 + 0.25; mesh.position.set(-0.315, 0.012, 0.31); mesh.rotation.z = 0.12;
     return { mesh, draw };
@@ -118,14 +110,15 @@ export function createApp({ renderer, scene, camera, classroom, onProgress }) {
       G.current = aid; G.currentId = id;
       missions.resetMemory(id);
       setStage(stage ?? aid.defaultStage ?? 0);
-      aid.setAdvanced?.(G.advanced);
-      // 擦完中右區後寫入新內容(clearZones 的擦拭約 0.32 秒)
+      // 擦完中右區後寫入這個教具的黑板頁(clearZones 的擦拭約 0.32 秒);左塊換成這頁的主題
       setTimeout(() => {
         if (G.currentId !== id) return;
-        lastValues = '';
-        pushValues(true);
-        classroom.board.setZone('center', BOARD[id].center);
-        if (G.advanced) classroom.board.setZone('right', BOARD[id].right);
+        const page = pageFor(config, id);
+        if (!page) return;
+        if (page.id !== G.leftPage) { G.leftPage = page.id; classroom.board.setZone('left', leftContent(page.left)); }
+        const center = zoneContent(page.center), right = zoneContent(page.right);
+        if (center) classroom.board.setZone('center', center);
+        if (right) classroom.board.setZone('right', right);
       }, 350);
       // 彩蛋:教室桌邊的三個空鐵罐「搬」到壓罐機上
       classroom.anchors.cans?.forEach(c => (c.visible = id !== 'crusher'));
@@ -154,15 +147,6 @@ export function createApp({ renderer, scene, camera, classroom, onProgress }) {
   }
   function setStage(i) { G.stage = i; G.current?.setStage?.(i); }
 
-  // ---------------- 進階數學 ----------------
-  function setAdvanced(on) {
-    G.advanced = !!on;
-    kit.setBlueprint(G.advanced);
-    G.current?.setAdvanced?.(G.advanced);
-    if (G.currentId) classroom.board.setAdvanced(G.advanced, BOARD[G.currentId].right);
-    classroom.menu.setItems(menuItems());
-  }
-
   // ---------------- 任務完成 ----------------
   const stamps = [];
   function onMission(aid, m, key) {
@@ -170,7 +154,7 @@ export function createApp({ renderer, scene, camera, classroom, onProgress }) {
     if (aid === G.currentId && card) {
       card.draw();
       // 蓋章動畫:黃銅小圓章從上方落到任務卡
-      const b = kit.body('stamp'); b.add(new THREE.CylinderGeometry(0.012, 0.012, 0.004, 24), { color: '#B9A27A', sw: 'steel', keep: 1 });
+      const b = kit.body('stamp'); b.add(new THREE.CylinderGeometry(0.012, 0.012, 0.004, 24), { color: '#B9A27A', sw: 'steel' });
       const coin = b.build({ cast: false }); card.mesh.parent.add(coin);
       coin.position.copy(card.mesh.position).add(new THREE.Vector3(-0.055, 0.12, 0.0));
       stamps.push({ coin, t: 0, y0: coin.position.y, y1: card.mesh.position.y + 0.01 });
@@ -202,14 +186,6 @@ export function createApp({ renderer, scene, camera, classroom, onProgress }) {
     shadow.material.opacity = THREE.MathUtils.damp(shadow.material.opacity, csActive ? 0.75 : 0, 10, dt);
   }
 
-  // ---------------- 即時數值(每 0.25 秒檢查,數值沒變就不送;教室每秒最多套用一次) ----------------
-  let lastValues = '', valueT = 0;
-  function pushValues(force) {
-    const v = G.current?.values?.(); if (!v) return;
-    const s = JSON.stringify(v);
-    if (force || s !== lastValues) { lastValues = s; classroom.board.updateValues(v); }
-  }
-
   // ---------------- 老師同步(伺服器狀態) ----------------
   function applyServerState(s) {
     if (s.t === 'recenter') { classroom.views.goTo(classroom.views.current); return; }
@@ -221,7 +197,6 @@ export function createApp({ renderer, scene, camera, classroom, onProgress }) {
     if (G.mode !== 'free') {
       if (s.level && s.level !== G.currentId) select(s.level, { stage: s.stage });
       else if (s.stage !== undefined && s.stage !== G.stage) setStage(s.stage);
-      if (s.advanced !== undefined && !!s.advanced !== G.advanced) setAdvanced(s.advanced);
     }
     if (s.viewSeq !== undefined && s.viewSeq !== G.viewSeq) {
       const first = G.viewSeq === 0 && s.view === 'bench';
@@ -232,13 +207,11 @@ export function createApp({ renderer, scene, camera, classroom, onProgress }) {
 
   // ---------------- 每幀 ----------------
   function update(dt, now) {
-    kit.update(dt);
     input.update(now);
     pauseSign.userData.update(dt);
     if (G.current) {
       if (!G.paused) G.current.update(dt);
       missions.feed(G.currentId, G.current.snapshot?.(), dt);
-      if ((valueT += dt) >= 0.25) { valueT = 0; pushValues(false); }
     }
     for (let i = stamps.length - 1; i >= 0; i--) {
       const s = stamps[i]; s.t += dt * 2.5;
@@ -250,7 +223,7 @@ export function createApp({ renderer, scene, camera, classroom, onProgress }) {
   }
 
   return {
-    select, unload: () => { unload(); classroom.board.clearZones(['center', 'right']); }, setStage, setAdvanced, update, applyServerState, interact, input, kit, missions,
+    select, unload: () => { unload(); classroom.board.clearZones(['center', 'right']); }, setStage, update, applyServerState, interact, input, kit, missions,
     get state() { return G; },
     get current() { return G.current; },
     badges: () => missions.list(),

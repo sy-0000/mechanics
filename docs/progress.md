@@ -1,5 +1,39 @@
 # 進度
 
+## 第三版(規格 `docs/spec-v3.md`)
+
+依規格第 18 節的順序。每個階段結束:`npm test` 通過、截圖、更新本檔、提交。
+
+| 階段 | 內容 | 狀態 |
+| --- | --- | --- |
+| P0 清理 | 移除進階數學與即時數值;`boardContent.js` → `default-classroom.json`;`classroomSchema.js` | ✅ |
+| P1 場景模板化 | `src/scenes/workshop/`、registry、app 讀教室設定 | ⬜ |
+| P2 黑板新版 | 左塊主題版式、中右文字 / 圖片、多頁 | ⬜ |
+| P3 射線與選單 | 手把 / 手勢射線、選單新項目、`gallery` 站位 | ⬜ |
+| P4 中央桌與作品顯示 | 1–4 件排列、名牌、轉盤、作品櫃 12 位、GLB 載入 | ⬜ |
+| P5 後端基礎 | D1 / R2、migration、管理員、邀請碼、老師帳號、教室 CRUD、`ClassroomLive` | ⬜ |
+| P6 學生入口 | 教室代碼 + 座號、接手、裝置記憶、設定版本更新 | ⬜ |
+| P7 作品上傳 | `/upload`、瀏覽器內簡化、核准、預先下載 | ⬜ |
+| P8 測驗 | 選項牌、作答、統計、公布、CSV | ⬜ |
+| P9 老師頁 | 背包式作品選擇、黑板預覽、控場整合 | ⬜ |
+| P10 管理頁 | 學期審查、用量統計 | ⬜ |
+
+**下一步:P1 場景模板化**(等使用者確認 P0 後開始)。
+
+### P0 清理
+
+- [x] 移除藍圖著色(`kit.js` 的 `onBeforeCompile` / `uBP` / `setBlueprint`,以及只給藍圖用的頂點屬性 `keep`)。
+- [x] 移除雨刷尺寸標註線、時鐘背隙旋鈕(只在進階數學出現)、各教具的 `setAdvanced`。
+- [x] 移除教室選單「進階數學」項目、`?advanced=1`、協定 `CMD_KEYS` / `defaultState()` 的 `advanced`、老師頁「進階數學」按鈕。
+- [x] 移除黑板即時數值:粉筆排版器不再解析 `{key}`,拿掉 `setValues` / `updateValues` 與每 0.25 秒推送;教具的 `values()` 保留。
+- [x] `boardContent.js` → `src/scenes/workshop/default-classroom.json`(七頁,頁 id = 教具 id;右區 null),已刪除 `boardContent.js`。app 依教具載入對應頁:左塊換成這頁主題,中區寫說明。
+- [x] `src/net/classroomSchema.js`(第 5.1 節規則)+ `tests/classroomSchema.test.js`(19 項)。
+- [x] 驗證:`npm test` 75 項通過(Durable Object 整合測試 9 項需要 `wrangler dev`,照舊略過);`npm run build` 成功;`scripts/board-check.mjs` 七頁左塊與中區全部合格(最小字高 5.0 cm);瀏覽器實測七個教具載入、`values()` / `snapshot()` 正常、時鐘任務可完成;截圖 `docs/screenshots/v3/p0-*.jpg`(DPR 2,JPEG 85%:PNG 每張 3.3 MB 太大)。
+
+---
+
+## 第二版
+
 依整合提示詞第 0 節的順序。每個檢查點都有提交(commit)。
 
 | 步驟 | 狀態 |
@@ -65,5 +99,5 @@
 - [ ] 音效的音量與聽感。
 
 ## 待使用者補資料
-- `docs/textbook-definitions.md` 不存在 → 黑板左區目前用場景預設三句,**待換成課本原文**。
+- ~~`docs/textbook-definitions.md`~~:第三版黑板左塊改成每頁主題,不再讀這個檔案(見 `decisions.md` P0)。
 - `assets/audio/` 沒有音檔 → 全部用合成音效。

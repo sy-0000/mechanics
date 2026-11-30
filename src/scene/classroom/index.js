@@ -159,15 +159,10 @@ export function createClassroom({ renderer, scene, camera, options = {} }) {
   // ---- 黑板 API ----
   const zones = board.zones;
   const now = () => performance.now() / 1000;
-  let pendingValues = null, lastValueApply = 0;
   const boardApi = {
     zones: Object.keys(zones),
     setZone(name, content) { if (!zones[name]) throw new Error(`unknown zone ${name}`); return zones[name].set(content, now()); },
     clearZones(list = ['center', 'right']) { return Promise.all(list.map(n => zones[n]?.clear(now()))); },
-    /** 只更新即時數值,每秒最多套用一次,不重播擦寫動畫。 */
-    updateValues(values) { pendingValues = { ...(pendingValues ?? {}), ...values }; },
-    /** 便利函式:進階數學開關(開啟時寫右區,關閉時擦掉)。 */
-    setAdvanced(on, content) { return on ? boardApi.setZone('right', content) : boardApi.clearZones(['right']); },
     /** 排版量測(整合用):各分區最小字高(公尺)、是否溢出。 */
     metrics() { return Object.fromEntries(Object.entries(zones).map(([k, z]) => [k, z.metrics ?? null])); },
     /** 目前各分區的內容(整合測試用)。 */
@@ -222,10 +217,6 @@ export function createClassroom({ renderer, scene, camera, options = {} }) {
     views.update(t); fog.update(t); dof.update(t); menu.update(t); lights.update(t); dust?.update(t);
     if (fansOn) fans.forEach(f => (f.rotor.rotation.y += dt * 1.6));
     for (const z of Object.values(zones)) z.update(t);
-    if (pendingValues && t - lastValueApply >= 1) {
-      for (const z of Object.values(zones)) z.setValues(pendingValues);
-      pendingValues = null; lastValueApply = t;
-    }
   }
   renderer.info.autoReset = false;
   function render() {

@@ -93,7 +93,6 @@ export async function createAid(ctx) {
   pose();
   return {
     root, defaultStage: 0, stages: ['減速機'],
-    setAdvanced() {},
     update(dt) {
       S.spin = THREE.MathUtils.damp(S.spin, S.on ? 1 : 0, 3, dt);
       if (S.spin > 0.001) {

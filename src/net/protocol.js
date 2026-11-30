@@ -11,7 +11,7 @@ export const LEVELS = ['wiper', 'engine', 'gears', 'bike', 'clock', 'driver'];
 export const BONUS_LEVEL = 'crusher';
 export const ALL_AIDS = [...LEVELS, BONUS_LEVEL];
 /** 老師指令可以改的欄位(卷軸已移除,改成黑板:view = 'board' | 'bench',每按一次 viewSeq + 1)。 */
-export const CMD_KEYS = ['mode', 'level', 'stage', 'view', 'viewSeq', 'advanced', 'volume', 'muted'];
+export const CMD_KEYS = ['mode', 'level', 'stage', 'view', 'viewSeq', 'volume', 'muted'];
 export const MODES = ['free', 'follow', 'pause'];
 
 /** 名字清理:去除 HTML 與控制字元,最長 12 字 */
@@ -106,7 +106,6 @@ export function defaultState() {
     stage: 1,
     view: 'bench',
     viewSeq: 0,
-    advanced: false,
     volume: 0.8,
     muted: false,
     seq: 0,

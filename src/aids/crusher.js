@@ -129,7 +129,6 @@ export async function createAid(ctx) {
   pose();
   return {
     root, defaultStage: 0, stages: ['壓罐'],
-    setAdvanced() {},
     update(dt) {
       // 沒過中心、沒抓住:回位彈簧把握把拉回張開
       if (!S.held && !S.locked && S.beta < T.beta0 * DEG) { S.beta = Math.min(T.beta0 * DEG, S.beta + dt * 1.6); S.lastMove = performance.now(); }

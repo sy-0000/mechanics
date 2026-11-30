@@ -3,8 +3,8 @@ import fontUrl from '../../assets/fonts/chalk-tc.woff2?url';
 import symUrl from '../../assets/fonts/greek-sym.woff2?url';
 import { rng } from '../../materials/canvasTex.js';
 
-// 粉筆排版器:把 { title, lines:[{text, chalk, live}] } 以手寫粉筆質感畫到黑板分區的 canvas 上。
-// text 標記:x^{2}、F_{in}、\frac{a}{b}、{key}(即時數值佔位)。單字元也可寫成 x^2、F_1。
+// 粉筆排版器:把 { title, lines:[{text, chalk}] } 以手寫粉筆質感畫到黑板分區的 canvas 上。
+// text 標記:x^{2}、F_{in}、\frac{a}{b}、\color{orange}{…}。單字元也可寫成 x^2、F_1。
 
 export const CHALK_COLORS = {
   white: '#F2EFE6',
@@ -44,19 +44,10 @@ export function parseMarkup(text) {
     if (text.startsWith('\\color', i)) { flush(); i += 6; const c = group(), body = group(); out.push({ t: 'col', c, k: parseMarkup(body) }); }
     else if (text.startsWith('\\frac', i)) { flush(); i += 5; const a = group(), b = group(); out.push({ t: 'frac', a: parseMarkup(a), b: parseMarkup(b) }); }
     else if (ch === '^' || ch === '_') { flush(); i++; out.push({ t: ch === '^' ? 'sup' : 'sub', c: parseMarkup(group()) }); }
-    else if (ch === '{') {
-      const m = /^\{([A-Za-z_][\w.]*)\}/.exec(text.slice(i));
-      if (m) { flush(); out.push({ t: 'var', k: m[1] }); i += m[0].length; } else { buf += ch; i++; }
-    } else { buf += ch; i++; }
+    else { buf += ch; i++; }
   }
   flush();
   return out;
-}
-
-function fmt(v) {
-  if (v === undefined || v === null) return '–';
-  if (typeof v === 'number') { if (!isFinite(v)) return '–'; const a = Math.abs(v); return (a >= 100 ? v.toFixed(0) : a >= 10 ? v.toFixed(1) : v.toFixed(2)).replace(/\.?0+$/, m => (m.startsWith('.') ? '' : m)) || '0'; }
-  return String(v);
 }
 
 /** 粉筆畫的 ✔ / ✘(寬約 0.95 字)。 */
@@ -69,11 +60,11 @@ function drawMark(ctx, ch, x, y, size) {
 }
 
 /** 量測 token 串:回傳 {w, asc, desc}(像素)。draw=true 時同時繪製。 */
-function layout(ctx, tokens, size, x, y, values, draw) {
+function layout(ctx, tokens, size, x, y, draw) {
   let w = 0, asc = size * 0.82, desc = size * 0.22, min = Infinity;
   for (const tk of tokens) {
-    if (tk.t === 'txt' || tk.t === 'var') {
-      const s = tk.t === 'txt' ? tk.s : fmt(values[tk.k]);
+    if (tk.t === 'txt') {
+      const s = tk.s;
       ctx.font = `${size}px ${FAMILY}`;
       // ✔ ✘ 不依賴字型:直接畫粉筆筆畫(各平台字型不一定有這兩個符號)
       for (const part of s.split(/([✔✘])/)) {
@@ -86,22 +77,22 @@ function layout(ctx, tokens, size, x, y, values, draw) {
     } else if (tk.t === 'col') {
       const prev = ctx.fillStyle;
       if (draw) ctx.fillStyle = CHALK_COLORS[tk.c] ?? tk.c;
-      const m = layout(ctx, tk.k, size, x + w, y, values, draw);
+      const m = layout(ctx, tk.k, size, x + w, y, draw);
       if (draw) ctx.fillStyle = prev;
       w += m.w; asc = Math.max(asc, m.asc); desc = Math.max(desc, m.desc); min = Math.min(min, m.min);
     } else if (tk.t === 'sup' || tk.t === 'sub') {
       const s2 = size * 0.62, dy = tk.t === 'sup' ? -size * 0.42 : size * 0.2;
-      const m = layout(ctx, tk.c, s2, x + w + size * 0.02, y + dy, values, draw);
+      const m = layout(ctx, tk.c, s2, x + w + size * 0.02, y + dy, draw);
       w += m.w + size * 0.06; min = Math.min(min, m.min);
       if (tk.t === 'sup') asc = Math.max(asc, size * 0.42 + m.asc); else desc = Math.max(desc, size * 0.2 + m.desc);
     } else if (tk.t === 'frac') {
       const s2 = size * 0.78;
-      const ma = layout(ctx, tk.a, s2, 0, 0, values, false), mb = layout(ctx, tk.b, s2, 0, 0, values, false);
+      const ma = layout(ctx, tk.a, s2, 0, 0, false), mb = layout(ctx, tk.b, s2, 0, 0, false);
       min = Math.min(min, ma.min, mb.min);
       const fw = Math.max(ma.w, mb.w) + size * 0.25, barY = y - size * 0.3;
       if (draw) {
-        layout(ctx, tk.a, s2, x + w + (fw - ma.w) / 2, barY - size * 0.14 - ma.desc, values, true);
-        layout(ctx, tk.b, s2, x + w + (fw - mb.w) / 2, barY + size * 0.12 + mb.asc, values, true);
+        layout(ctx, tk.a, s2, x + w + (fw - ma.w) / 2, barY - size * 0.14 - ma.desc, true);
+        layout(ctx, tk.b, s2, x + w + (fw - mb.w) / 2, barY + size * 0.12 + mb.asc, true);
         ctx.fillRect(x + w + size * 0.05, barY - size * 0.035, fw - size * 0.1, size * 0.07);
       }
       asc = Math.max(asc, size * 0.3 + size * 0.14 + ma.desc + ma.asc);
@@ -133,23 +124,34 @@ function wrap(ctx, text, size, maxW) {
 export const MIN_GLYPH_M = 0.04;
 const CJK = /[⺀-鿿豈-﫿＀-￯　-〿]/;
 const NO_HEAD = /^[,。、;:,.;:)」』!?!?]$/;
-/** 把含標記的一行拆成可換行的單位(中文逐字、英數一段、上下標與分數黏在前一個單位),再貪婪換行。 */
-function wrapTokens(ctx, tokens, size, maxW, values) {
-  const atoms = [];
+/** 拆成換行單位:中文逐字、英數一段,上下標與行首禁則標點黏在前一個單位;\color{…}{…} 拆開後每個單位各自帶顏色(整行上色也能換行)。 */
+function atomize(tokens, atoms = []) {
   for (const tk of tokens) {
     if (tk.t === 'txt') {
       for (const piece of tk.s.match(/[⺀-鿿豈-﫿＀-￯　-〿]|[^\s⺀-鿿豈-﫿＀-￯　-〿]+|\s+/g) ?? []) {
         if (atoms.length && NO_HEAD.test(piece)) atoms[atoms.length - 1].push({ t: 'txt', s: piece });
         else atoms.push([{ t: 'txt', s: piece }]);
       }
+    } else if (tk.t === 'col') {
+      for (const a of atomize(tk.k)) {
+        const colored = { t: 'col', c: tk.c, k: a };
+        const glue = a[0].t === 'sub' || a[0].t === 'sup' || (a[0].t === 'txt' && NO_HEAD.test(a[0].s));
+        if (glue && atoms.length) atoms[atoms.length - 1].push(colored); else atoms.push([colored]);
+      }
     } else if ((tk.t === 'sub' || tk.t === 'sup') && atoms.length) atoms[atoms.length - 1].push(tk);
     else atoms.push([tk]);
   }
+  return atoms;
+}
+const isBlank = a => a.length === 1 && ((a[0].t === 'txt' && !a[0].s.trim()) || (a[0].t === 'col' && isBlank(a[0].k)));
+/** 把含標記的一行拆成可換行的單位(中文逐字、英數一段、上下標與分數黏在前一個單位),再貪婪換行。 */
+function wrapTokens(ctx, tokens, size, maxW) {
+  const atoms = atomize(tokens);
   const rows = []; let cur = [], curW = 0;
-  const indent = [{ t: 'txt', s: '　' }], indW = layout(ctx, indent, size, 0, 0, values, false).w;
+  const indent = [{ t: 'txt', s: '　' }], indW = layout(ctx, indent, size, 0, 0, false).w;
   for (const a of atoms) {
-    const blank = a.length === 1 && a[0].t === 'txt' && !a[0].s.trim();
-    const w = layout(ctx, a, size, 0, 0, values, false).w;
+    const blank = isBlank(a);
+    const w = layout(ctx, a, size, 0, 0, false).w;
     if (cur.length && curW + w > maxW && !blank) { rows.push(cur); cur = [...indent]; curW = indW; }
     if (blank && cur.length <= 1 && rows.length) continue;
     cur.push(...a); curW += w;
@@ -175,7 +177,7 @@ export class ChalkZone {
     this.smear.width = this.canvas.width; this.smear.height = this.canvas.height;
     this.texture = new THREE.CanvasTexture(this.canvas);
     this.texture.colorSpace = THREE.SRGBColorSpace; this.texture.anisotropy = 8;
-    this.content = null; this.values = {};
+    this.content = null;
     this.anim = null; // {phase:'erase'|'write', t0, dur, old}
     this.dirty = true;
   }
@@ -195,7 +197,6 @@ export class ChalkZone {
     });
   }
   clear(now) { return this.set(null, now); }
-  setValues(v) { Object.assign(this.values, v); if (this.content) this.dirty = true; }
 
   update(now) {
     const a = this.anim;
@@ -233,14 +234,14 @@ export class ChalkZone {
     const rows = [];
     const add = (tokens, sizeM, color, gapM, extra = {}) => {
       const size = sizeM * ppm;
-      const w = layout(ctx, tokens, size, 0, 0, this.values, false).w;
-      const parts = w > maxW ? wrapTokens(ctx, tokens, size, maxW * 0.95, this.values) : [tokens];
+      const w = layout(ctx, tokens, size, 0, 0, false).w;
+      const parts = w > maxW ? wrapTokens(ctx, tokens, size, maxW * 0.95) : [tokens];
       parts.forEach((p, i) => rows.push({ tokens: p, size, color, gap: i === parts.length - 1 ? gapM : st.gap * 0.25, ...(i === 0 ? extra : {}) }));
     };
     if (content.title) add(parseMarkup(content.title), st.title, CHALK_COLORS.white, st.gap * 1.3, { underline: true });
     for (const line of content.lines ?? []) {
       const color = CHALK_COLORS[line.chalk] ?? CHALK_COLORS.white;
-      const size = (line.live ? st.live : st.line);
+      const size = st.line;
       const plain = !/[\\^_{]/.test(line.text);
       if (plain && st.wrap) {
         const parts = wrap(ctx, line.text, size * ppm, maxW - size * ppm * 1.05); // 留一個字給續行的縮排
@@ -249,7 +250,7 @@ export class ChalkZone {
     }
     const place = k => {
       let y = pad;
-      for (const r of rows) { const m = layout(ctx, r.tokens, r.size, 0, 0, this.values, false); y += m.asc; r.y = y; r.w = m.w; r.min = m.min; y += m.desc + r.gap * k * ppm; }
+      for (const r of rows) { const m = layout(ctx, r.tokens, r.size, 0, 0, false); y += m.asc; r.y = y; r.w = m.w; r.min = m.min; y += m.desc + r.gap * k * ppm; }
       return y;
     };
     let y = place(1);
@@ -304,7 +305,7 @@ export class ChalkZone {
     g.clearRect(0, 0, ink.width, ink.height);
     const base = it.size * 1.25;
     g.fillStyle = it.color;
-    layout(g, it.tokens, it.size, 4, base, this.values, true);
+    layout(g, it.tokens, it.size, 4, base, true);
     if (it.underline) g.fillRect(4, base + it.size * 0.25, it.w, Math.max(2, it.size * 0.05));
     // 粉筆顆粒:固定亂數(依行內容),每次重繪一致,不閃爍
     const r = rng(hash(it.tokens.map(t => t.s ?? t.t).join('') + idx));

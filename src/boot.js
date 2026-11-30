@@ -4,21 +4,16 @@ import { createClassroom } from './scene/classroom/index.js';
 import { setupVRButton } from './vrButton.js';
 import { createApp } from './app/app.js';
 import { createSync } from './net/sync.js';
-import { parseDefinitions, DEFAULT_DEFINITIONS } from './teach/boardContent.js';
 import { resumeAudio } from './audio/sfx.js';
 
-// 課本定義(使用者提供);檔案不存在或是空的就用場景預設三句
-const DEFS = import.meta.glob('/docs/textbook-definitions.md', { query: '?raw', import: 'default', eager: true });
-export const textbookDefinitions = parseDefinitions(Object.values(DEFS)[0] ?? '');
-
-export async function boot({ name = '', room = '', clientId, quality, debug = false, aid, advanced = false, view, cam, enterXR = false, perfLog = false } = {}) {
+export async function boot({ name = '', room = '', clientId, quality, debug = false, aid, view, cam, enterXR = false, perfLog = false } = {}) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   document.body.appendChild(renderer.domElement);
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.03, 200);
   const classroom = createClassroom({
     renderer, scene, camera,
-    options: { quality, debug, leftZone: textbookDefinitions ?? DEFAULT_DEFINITIONS },
+    options: { quality, debug },
   });
 
   let sync = null;
@@ -48,7 +43,6 @@ export async function boot({ name = '', room = '', clientId, quality, debug = fa
   setupVRButton(renderer, document.getElementById('vr'));
 
   if (aid !== 'none') await app.select(aid ?? 'wiper');
-  if (advanced) app.setAdvanced(true);
   if (view === 'board') setTimeout(() => classroom.views.goTo('board'), 300);
   if (cam) { const v = cam.split(',').map(Number); setTimeout(() => classroom.debugSetCamera(v.slice(0, 3), v.slice(3, 6)), 200); }
   if (enterXR) {

@@ -16,10 +16,10 @@ npm run dev
 ```
 
 - 學生頁:`http://localhost:5173/`(輸入名字;房間碼可空白 = 單機模式)
-- 開發捷徑:`/?skip=1&aid=wiper`(略過起始頁)、`&quality=vr|vr-baked`、`&advanced=1`、`&view=board`、`&debug=1`(FPS / draw calls / 三角面)
+- 開發捷徑:`/?skip=1&aid=wiper`(略過起始頁)、`&quality=vr|vr-baked`、`&view=board`、`&debug=1`(FPS / draw calls / 三角面)
 - VR 測試頁:`/vr.html?aid=gears`(vr 畫質,每 5 秒在主控台記錄效能)
 - 老師頁:`/teacher.html`
-- 選單:電腦按 **Y**;Quest 左手把 Y 鍵,或左手掌心朝上碰掌上的小圓鈕。選單有七個教具、進階數學開關、看黑板 / 回到工作桌。
+- 選單:電腦按 **Y**;Quest 左手把 Y 鍵,或左手掌心朝上碰掌上的小圓鈕。選單有七個教具、看黑板 / 回到工作桌。
 
 ## 測試與檢查
 
@@ -36,7 +36,7 @@ BASE=http://localhost:5173/ node scripts/measure.mjs vr vr-baked high
 ```
 
 ```bash
-BASE=http://localhost:5173/ node scripts/shots.mjs "aid=wiper|wiper" "aid=gears&advanced=1|gears-blueprint"
+BASE=http://localhost:5173/ node scripts/shots.mjs "aid=wiper|wiper" "aid=gears&view=board|gears-board"
 ```
 
 `measure.mjs` 寫出 `docs/perf.json`;`shots.mjs` 用 Playwright 截圖到 `docs/screenshots/`。
@@ -59,7 +59,7 @@ npm run deploy
 
 ## 使用者可以補的資料
 
-- `docs/textbook-definitions.md`:課本對「結構、機構、機器」的定義原文(每個詞一行,例如 `- 結構:……`)。沒有這個檔案時黑板左區用預設三句。
+- 黑板內容:`src/scenes/workshop/default-classroom.json` 的 `boardPages`(每個教具一頁;格式見 `docs/spec-v3.md` 第 5 節)。
 - `assets/audio/`:同名音檔會取代合成音效,名稱見該資料夾的 README。
 
 ## 文件

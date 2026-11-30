@@ -84,10 +84,9 @@ describe.skipIf(!serverUp)('Durable Object(wrangler dev)', () => {
     expect(b.stage).toBe(1);
   });
 
-  it('全員看黑板 / 回到工作桌、進階數學:每按一次 viewSeq + 1', async () => {
-    teacher.send(enc('cmd', { view: 'board', advanced: true }));
+  it('全員看黑板 / 回到工作桌:每按一次 viewSeq + 1', async () => {
+    teacher.send(enc('cmd', { view: 'board' }));
     const a = await s1.next((m) => m.t === 'state' && m.view === 'board');
-    expect(a.advanced).toBe(true);
     teacher.send(enc('cmd', { view: 'board' }));
     const b = await s2.next((m) => m.t === 'state' && m.view === 'board' && m.viewSeq > a.viewSeq);
     expect(b.viewSeq).toBe(a.viewSeq + 1);

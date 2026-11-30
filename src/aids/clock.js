@@ -1,10 +1,9 @@
 // 教具五 時鐘輪系(兩級複合輪系)。打開背蓋的時鐘:分針軸上的小齒輪(銅橘)帶中間齒輪(黃),
 // 中間齒輪和另一個小齒輪同軸(黃),再帶時針輪(綠)。時針輪和分針同心;機板深棕。
 // 托盤有五組齒輪(齒數相加都是 60)。先碰機板上的「第一級 / 第二級」選位置,再碰托盤上的一組齒輪裝上去。
-// 進階數學開啟時多一個背隙旋鈕:放大背隙,反轉時指針會先晃一下。
 import * as THREE from 'three';
 import { getKit, geo, SEM, N, codePlate, pitchR } from './kit.js';
-import { createKnob, createButton } from './parts.js';
+import { createButton } from './parts.js';
 import { meshAngle } from '../kinematics/gears.js';
 import { THRESHOLDS } from '../teach/thresholds.js';
 import { sfx, motorStart, motorStop, motorSet } from '../audio/sfx.js';
@@ -20,7 +19,7 @@ const meshAt = (zA, zB, thA, dir) => dir + meshAngle(zA, zB, thA - dir);   // B 
 export async function createAid(ctx) {
   const kit = getKit();
   const root = new THREE.Group();
-  const S = { pair1: [30, 30], pair2: [20, 40], active: 1, thM: 0, th2: null, th4: null, hourAcc: 0, lastH: null, fast: false, backlash: 0, lastMove: 0, dir: 0 };
+  const S = { pair1: [30, 30], pair2: [20, 40], active: 1, thM: 0, th2: null, th4: null, hourAcc: 0, lastH: null, fast: false, lastMove: 0, dir: 0 };
 
   // ---------------- 靜態:機板、錶盤刻度、支柱、托盤 ----------------
   const st = kit.body('clockPlate');
@@ -71,13 +70,10 @@ export async function createAid(ctx) {
     const t4 = meshAt(z3, z4, t2, ALPHA + Math.PI);
     return { t2, t4 };
   }
-  /** 背隙:從動輪的角度跟著理想角度,但有 ±play/2 的空轉。 */
-  const play = z => (S.backlash * 0.0006) / pitchR(M, z);
-  function follow(cur, target, p) { if (cur === null) return target; if (target - cur > p / 2) return target - p / 2; if (cur - target > p / 2) return target + p / 2; return cur; }
   function pose() {
     const id = ideal();
-    S.th2 = follow(S.th2, id.t2, play(S.pair1[1]));
-    S.th4 = follow(S.th4, meshAt(S.pair2[0], S.pair2[1], S.th2, ALPHA + Math.PI), play(S.pair2[1]));
+    S.th2 = id.t2;
+    S.th4 = id.t4;
     minuteG.rotation.z = S.thM; interG.rotation.z = S.th2; hourG.rotation.z = S.th4;
     if (S.lastH !== null) S.hourAcc += Math.abs(S.th4 - S.lastH) / (2 * Math.PI);
     S.lastH = S.th4;
@@ -121,23 +117,17 @@ export async function createAid(ctx) {
   pFast.add(pf.geo, { ...pf, pos: [0.12, 0.0255, 0.105], rot: [-Math.PI / 2, 0, 0] }); pFast.add(geo.box(0.07, 0.012, 0.08), { color: SEM.frame, sw: 'wood', pos: [0.12, 0.018, 0.08] });
   root.add(pFast.build());
 
-  // 背隙旋鈕(進階數學才出現)
-  const knobBase = kit.body('backlashBase');
-  const knob = createKnob({ label: '背隙', symbol: 'j', chalk: 'blue', color: N.steel, value: 0, min: 0, max: 5, step: 1, unit: '格', ctx, onChange: v => { S.backlash = v; S.th2 = S.th4 = null; pose(); } }, knobBase, [0.12, 0.024, -0.005]);
-  const knobBaseMesh = knobBase.build(); root.add(knobBaseMesh); root.add(knob.group);
-  knob.group.visible = knobBaseMesh.visible = false;
 
   buildTrain();
   return {
     root, defaultStage: 0, stages: ['時鐘'],
-    setAdvanced(on) { knob.group.visible = knobBaseMesh.visible = on; if (!on) { S.backlash = 0; knob.set(0); S.th2 = S.th4 = null; pose(); } },
     update(dt) {
       if (S.fast) { turn(-dt * 2 * Math.PI * 1.6); motorSet(0.6, 0); }
       const target = S.active === 1 ? minuteG : interG;      // 選中的位置:小三角形標記
       markerMesh.position.set(S.active === 1 ? C.x + 0.045 : I.x + 0.045, (S.active === 1 ? C.y : I.y) + 0.04, Z1 + 0.012);
       markerMesh.rotation.set(Math.PI / 2, 0, Math.PI);
       slots.forEach((m, i) => (m.position.y = 0.012 + (S.active === i + 1 ? 0.004 : 0)));
-      fastBtn.update(dt); knob.update(dt);
+      fastBtn.update(dt);
     },
     moving: () => S.fast || performance.now() - S.lastMove < 150,
     values: () => {

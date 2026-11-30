@@ -113,8 +113,6 @@ function render() {
     <div class="card row">
       <button id="boardBtn" class="${state.view === 'board' ? 'active' : ''}">全員看黑板</button>
       <button id="benchBtn" class="${state.view !== 'board' ? 'active' : ''}">全員回到工作桌</button>
-      <span style="width:16px"></span>
-      <button id="advBtn" class="${state.advanced ? 'active' : ''}">進階數學 ${state.advanced ? '開' : '關'}</button>
       <span class="hint">(跟隨模式時全員同步)</span>
       <span style="flex:1"></span>
       <label class="inline">音量
@@ -169,7 +167,6 @@ function render() {
   });
   app.querySelector('#boardBtn').onclick = () => cmd({ view: 'board' });
   app.querySelector('#benchBtn').onclick = () => cmd({ view: 'bench' });
-  app.querySelector('#advBtn').onclick = () => cmd({ advanced: !state.advanced });
   app.querySelector('#volume').oninput = (e) => cmd({ volume: Number(e.target.value) });
   app.querySelector('#muteBtn').onclick = () => cmd({ muted: !state.muted });
   app.querySelector('#wallBtn').onclick = () => {

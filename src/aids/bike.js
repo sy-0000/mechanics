@@ -175,7 +175,6 @@ export async function createAid(ctx) {
   rebuildChain();
   return {
     root, defaultStage: 0, stages: ['腳踏車'],
-    setAdvanced() {},
     update(dt) {
       if (S.jamT > 0) { S.jamT -= dt; crank.position.x = BB.x + Math.sin(S.jamT * 100) * 0.0012; } else crank.position.x = BB.x;
       S.tilt = THREE.MathUtils.damp(S.tilt, S.slope === 'climb' ? TILT : 0, 5, dt);

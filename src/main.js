@@ -1,6 +1,6 @@
 // 學生端入口:2D 起始頁(名字、房間碼)→ 教室 + 教具(電腦預覽或 VR)。
 // 網址參數:?room= 房間碼;?skip=1 略過起始頁(開發 / 截圖用);?aid= 教具;?quality=high|vr|vr-baked;
-//          ?advanced=1 進階數學;?view=board;?debug=1 顯示 FPS / draw call / 三角形。
+//          ?view=board;?debug=1 顯示 FPS / draw call / 三角形。
 import { boot } from './boot.js';
 import { resumeAudio } from './audio/sfx.js';
 
@@ -9,7 +9,6 @@ const opts = {
   quality: ['vr', 'vr-baked'].includes(params.get('quality')) ? params.get('quality') : 'high',
   debug: params.get('debug') === '1',
   aid: params.get('aid') ?? undefined,
-  advanced: params.get('advanced') === '1',
   view: params.get('view') ?? undefined,
   cam: params.get('cam') ?? undefined,
 };
