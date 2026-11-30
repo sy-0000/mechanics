@@ -9,6 +9,10 @@ import DEFAULT_CLASSROOM from '../scenes/workshop/default-classroom.json';
 import { leftContent, zoneContent, pageFor, assetUrl } from './boardPages.js';
 import { MISSIONS, createMissionTracker } from '../teach/missions.js';
 import { normalizeView } from '../net/protocol.js';
+import { createWorkLoader } from '../works/loader.js';
+import { createWorksTable } from '../works/table.js';
+import { createWorksCabinet } from '../works/cabinet.js';
+import { addToTable, toggleOnTable } from '../works/arrange.js';
 
 export const AIDS = {
   wiper: { name: '雨刷', icon: '刷', load: () => import('../aids/wiper.js') },
@@ -20,17 +24,29 @@ export const AIDS = {
   crusher: { name: '壓罐機(彩蛋)', icon: '壓', load: () => import('../aids/crusher.js') },
 };
 
-export function createApp({ renderer, scene, camera, classroom, onProgress, config = DEFAULT_CLASSROOM, assetBase = '/files/boards/' }) {
+export function createApp({ renderer, scene, camera, classroom, onProgress, config = DEFAULT_CLASSROOM, assetBase = '/files/boards/', worksBase = '/files/works/', works = new Map() }) {
   const kit = getKit();
   const interact = createInteractionManager();
   const haptics = createHaptics(renderer);
   const anchor = classroom.anchors.teachingAid;
 
-  const G = { mode: 'free', paused: false, current: null, currentId: null, prevId: null, busy: false, stage: null, viewSeq: 0 };
+  const G = { mode: 'free', paused: false, workIds: [], current: null, currentId: null, prevId: null, busy: false, stage: null, viewSeq: 0 };
   const missions = createMissionTracker({ onComplete: (aid, m, key) => onMission(aid, m, key) });
 
   // 教具互動在暫停時停用
   const input = createInput({ renderer, camera, classroom, interact, haptics, enabled: () => !G.paused });
+
+  // ---------------- 作品:中央桌(精細版)與作品櫃(簡化版) ----------------
+  const loader = createWorkLoader({ worksBase });
+  const table = createWorksTable({ anchor, loader, catalog: works });
+  const cabinet = createWorksCabinet({
+    anchor: classroom.anchors.cabinet, loader, catalog: works,
+    setDecor: on => classroom.setDecorWorks?.(on),
+    // 在作品櫃前用射線點櫃子上的作品 → 出現在中央桌(最多 4 件,超過時取代最早的)
+    onPick: id => { if (G.mode === 'free' && classroom.views.current === 'gallery') { showWorks(addToTable(G.workIds, id)); sfx.button(); } else sfx.limit(); },
+  });
+  // 進教室時:先載入櫃子的簡化版,接著在背景下載展示組的精細版(規格 8.5)
+  const ready = cabinet.show(config.cabinet ?? []).then(() => { ctx.refreshInteract(); return loader.preload((config.showcase ?? []).flat().filter(id => works.has(id)).map(id => [id, 'full'])); });
 
   // ---------------- 共用 ctx(傳給每個教具) ----------------
   const ctx = {
@@ -38,7 +54,7 @@ export function createApp({ renderer, scene, camera, classroom, onProgress, conf
     isPaused: () => G.paused,
     feel: (kind, scale) => haptics.pulse(input.activeHand(), kind, scale),
     feelBoth: (kind, scale) => haptics.pulse('both', kind, scale),
-    refreshInteract: () => interact.refresh([anchor, ...eggTargets]),
+    refreshInteract: () => interact.refresh([anchor, ...eggTargets, cabinet.root]),
     missionDone: key => missions.isDone(key),
     get from() { return G.prevId; },
   };
@@ -46,11 +62,28 @@ export function createApp({ renderer, scene, camera, classroom, onProgress, conf
   // ---------------- 選單 ----------------
   // 選單 = 教室設定的教具清單(順序照設定)
   const aidList = config.aids.filter(id => AIDS[id]);
-  classroom.menu.setItems(aidList.map(id => ({ id, name: AIDS[id].name, icon: AIDS[id].icon })));
+  // 作品櫃子選單:縮圖清單,點一下上桌 / 拿下來(最多 4 件)
+  const cabinetIds = () => (config.cabinet ?? []).filter(id => works.has(id));
+  const rootMenu = () => [
+    ...aidList.map(id => ({ id, name: AIDS[id].name, icon: AIDS[id].icon })),
+    ...(cabinetIds().length ? [{ id: '__works', name: '作品櫃', icon: '櫃', keepOpen: true }] : []),
+  ];
+  const worksMenu = () => [
+    { id: '__back', name: '‹ 返回', icon: '‹', keepOpen: true, hideFixed: true },
+    ...cabinetIds().map(id => ({ id: `work:${id}`, name: works.get(id).title, icon: loader.url(id, 'thumb'), keepOpen: true, checked: G.workIds.includes(id) })),
+    { id: '__clearTable', name: '清空桌面', icon: '空', keepOpen: true },
+  ];
+  let menuPage = 'root';
+  const setMenu = page => { menuPage = page; classroom.menu.setItems(page === 'works' ? worksMenu() : rootMenu()); };
   classroom.menu.onSelect(id => {
-    if (G.mode !== 'free') { sfx.limit(); return; }  // 跟隨 / 暫停模式由老師決定教具
+    if (id === '__works') return setMenu('works');
+    if (id === '__back') return setMenu('root');
+    if (G.mode !== 'free') { sfx.limit(); return; }  // 跟隨 / 暫停模式由老師決定桌上放什麼
+    if (id === '__clearTable') { showWorks([]); return; }
+    if (id.startsWith('work:')) { showWorks(toggleOnTable(G.workIds, id.slice(5))); return; }
     select(id);
   });
+  setMenu('root');
 
   // ---------------- 彩蛋入口:教室桌邊的肘節夾鉗與鐵罐 ----------------
   // 教室設定沒有壓罐機時,夾鉗與鐵罐不當入口
@@ -98,6 +131,7 @@ export function createApp({ renderer, scene, camera, classroom, onProgress, conf
   anchor.add(shadow);
   async function select(id, { stage } = {}) {
     if (!aidList.includes(id) || G.busy) return;
+    if (G.workIds.length) { input.cancelAll(); table.clear(); G.workIds = []; if (menuPage === 'works') setMenu('works'); }
     if (G.currentId === id && G.current) { if (stage !== undefined) setStage(stage); return; }
     G.busy = true;
     try {
@@ -140,6 +174,20 @@ export function createApp({ renderer, scene, camera, classroom, onProgress, conf
     restoreShadowCasting();
   }
   function setStage(i) { G.stage = i; G.current?.setStage?.(i); }
+
+  /** 中央桌改放作品(0–4 件,精細版)。會先卸載教具;空陣列 = 空桌。 */
+  async function showWorks(list) {
+    const want = list.filter(id => works.has(id)).slice(0, 4);
+    if (G.current) { unload(); classroom.anchors.cans?.forEach(c => (c.visible = true)); }
+    input.cancelAll();
+    G.workIds = want;
+    if (menuPage === 'works') setMenu('works');
+    const shown = await table.show(want);
+    if (G.workIds === want) G.workIds = shown;
+    ctx.refreshInteract();
+    onProgress?.();
+    return shown;
+  }
 
   // ---------------- 黑板頁 ----------------
   /** 翻到某一頁:三區各自擦掉再寫(左塊主題、中右區文字或圖片、null 留白)。回傳是否有這頁。 */
@@ -197,13 +245,13 @@ export function createApp({ renderer, scene, camera, classroom, onProgress, conf
     shadow.visible = false; shadow.material.opacity = 0;
   }
   function updateShadows(dt) {
-    if (classroom.quality !== 'vr-baked' || !G.current) { if (csActive || saved) restoreShadowCasting(); return; }
-    const moving = !!G.current.moving?.();
+    if (classroom.quality !== 'vr-baked' || (!G.current && !G.workIds.length)) { if (csActive || saved) restoreShadowCasting(); return; }
+    const moving = !!G.current?.moving?.() || table.moving;
     if (moving) {
       stillT = 0;
       if (!csActive) {
         csActive = true; saved = new Map();
-        G.current.root.traverse(o => { if (o.isMesh) { saved.set(o, o.castShadow); o.castShadow = false; } });
+        (G.current?.root ?? table.root).traverse(o => { if (o.isMesh) { saved.set(o, o.castShadow); o.castShadow = false; } });
         classroom.refreshShadows();                 // 凍結的陰影圖先拿掉教具的舊影子,改用接觸陰影
       }
     } else if (csActive && (stillT += dt) > 0.5) {
@@ -227,7 +275,13 @@ export function createApp({ renderer, scene, camera, classroom, onProgress, conf
       G.teacherPage = s.boardPage && pageFor(config, s.boardPage) ? s.boardPage : null;
       if (G.teacherPage) showPage(G.teacherPage);
     }
-    if (G.mode !== 'free') {
+    if (G.mode !== 'free' && s.table) {
+      // 規格 13.1 的中央桌狀態(P5 起由伺服器送)
+      const t = s.table;
+      if (t.kind === 'works') { const l = (t.works ?? []).slice(0, 4); if (l.join() !== G.workIds.join()) showWorks(l); }
+      else if (t.kind === 'aid' && t.aid && t.aid !== G.currentId) select(t.aid, { stage: t.stage });
+      else if (t.kind === 'empty' && (G.current || G.workIds.length)) { if (G.current) { unload(); classroom.board.clearZones(['center', 'right']); G.pageId = null; } showWorks([]); }
+    } else if (G.mode !== 'free') {
       if (s.level && s.level !== G.currentId) select(s.level, { stage: s.stage });
       else if (s.stage !== undefined && s.stage !== G.stage) setStage(s.stage);
     }
@@ -243,6 +297,7 @@ export function createApp({ renderer, scene, camera, classroom, onProgress, conf
   function update(dt, now) {
     input.update(now);
     pauseSign.userData.update(dt);
+    if (!G.paused) table.update(dt);
     if (G.current) {
       if (!G.paused) G.current.update(dt);
       missions.feed(G.currentId, G.current.snapshot?.(), dt);
@@ -257,7 +312,7 @@ export function createApp({ renderer, scene, camera, classroom, onProgress, conf
   }
 
   return {
-    select, unload: () => { unload(); G.pageId = null; classroom.board.clearZones(['center', 'right']); }, setStage, showPage, config, aids: aidList, update, applyServerState, interact, input, kit, missions,
+    select, unload: () => { unload(); G.pageId = null; classroom.board.clearZones(['center', 'right']); }, setStage, showPage, showWorks, config, aids: aidList, table, cabinet, loader, ready, update, applyServerState, interact, input, kit, missions,
     get state() { return G; },
     get current() { return G.current; },
     badges: () => missions.list(),

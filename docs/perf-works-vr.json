@@ -1,0 +1,115 @@
+{
+  "quality": "vr",
+  "cabinet": {
+    "ids": 12,
+    "own": {
+      "tris": 4678,
+      "drawCalls": 12
+    },
+    "viewDelta": {
+      "calls": 8,
+      "tris": -49138
+    },
+    "decorVisible": false
+  },
+  "table": {
+    "1": {
+      "ids": [
+        "wrk_s06"
+      ],
+      "stats": {
+        "tris": 7212,
+        "drawCalls": 7
+      },
+      "inside": true,
+      "bottom": 0,
+      "maxH": 0.5,
+      "plates": true,
+      "viewDelta": {
+        "calls": 13,
+        "tris": -12554
+      },
+      "total": {
+        "calls": 193,
+        "tris": 369250
+      }
+    },
+    "2": {
+      "ids": [
+        "wrk_s01",
+        "wrk_s02"
+      ],
+      "stats": {
+        "tris": 7060,
+        "drawCalls": 10
+      },
+      "inside": true,
+      "bottom": 0,
+      "maxH": 0.35,
+      "plates": true,
+      "viewDelta": {
+        "calls": 19,
+        "tris": -12844
+      },
+      "total": {
+        "calls": 199,
+        "tris": 368960
+      }
+    },
+    "3": {
+      "ids": [
+        "wrk_s03",
+        "wrk_s05",
+        "wrk_s12"
+      ],
+      "stats": {
+        "tris": 6180,
+        "drawCalls": 15
+      },
+      "inside": true,
+      "bottom": 0,
+      "maxH": 0.35,
+      "plates": true,
+      "viewDelta": {
+        "calls": 29,
+        "tris": -14590
+      },
+      "total": {
+        "calls": 209,
+        "tris": 367214
+      }
+    },
+    "4": {
+      "ids": [
+        "wrk_s10",
+        "wrk_s13",
+        "wrk_s14",
+        "wrk_s15"
+      ],
+      "stats": {
+        "tris": 190304,
+        "drawCalls": 5
+      },
+      "inside": true,
+      "bottom": 0,
+      "maxH": 0.35,
+      "plates": true,
+      "viewDelta": {
+        "calls": 9,
+        "tris": 353672
+      },
+      "total": {
+        "calls": 189,
+        "tris": 735476
+      }
+    }
+  },
+  "total": {
+    "calls": 197,
+    "tris": 735476
+  },
+  "classroom": {
+    "calls": 180,
+    "tris": 381804
+  }
+}

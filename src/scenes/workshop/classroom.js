@@ -79,7 +79,7 @@ export function createClassroom({ renderer, scene, camera, options = {} }) {
   const toggleClamp = createToggleClamp(root, [0.72, by, -0.93]);
   const cans = createCans(root, [[0.66, by, -0.66], [0.585, by, -0.745], [0.7, by, -0.77]]);
   createPegboard(root); createApronRack(root); createDrillPress(root); createBandSaw(root);
-  createLumberRack(root); createTrashBin(root); createDisplayCabinet(root);
+  createLumberRack(root); createTrashBin(root); const displayCabinet = createDisplayCabinet(root), decorWorks = displayCabinet.userData.decor;
   createStorageCabinet(root); createWallCabinet(root);
 
   // ---- 第三版細節 ----
@@ -116,7 +116,8 @@ export function createClassroom({ renderer, scene, camera, options = {} }) {
   // 作品櫃掛載點(P4 在這裡排作品;本地 +Z 朝向教室內、原點在櫃底中央)
   const cabinet = new THREE.Object3D(); cabinet.name = 'anchor:cabinet';
   cabinet.position.set((CABINET.x0 + CABINET.x1) / 2, 0, CABINET.z - CABINET.depth / 2 - 0.005); cabinet.rotation.y = Math.PI;
-  cabinet.userData = { dynamic: true, width: CABINET.x1 - CABINET.x0, depth: CABINET.depth, shelves: [0.1, ...CABINET.shelves] };
+  // shelves = 層板上緣高度(底板 0.1、三層層板厚 1.8 cm);top = 櫃內頂(頂板下緣)
+  cabinet.userData = { dynamic: true, width: CABINET.x1 - CABINET.x0, depth: CABINET.depth, shelves: [0.1, ...CABINET.shelves.map(y => y + 0.009)], top: CABINET.h - 0.04 };
   root.add(cabinet);
   const anchors = {
     teachingAid, cabinet, toggleEgg: toggleClamp, cans,
@@ -133,7 +134,7 @@ export function createClassroom({ renderer, scene, camera, options = {} }) {
   });
 
   // ---- 合併:先把動畫/掛載群組各自內部合併,再合併整間教室的靜態幾何 ----
-  [toggleClamp, ...cans, ...fans.map(f => f.rotor)].forEach(gr => batchStatic(gr, { includeDynamic: true }));
+  [toggleClamp, ...cans, ...fans.map(f => f.rotor), decorWorks].forEach(gr => batchStatic(gr, { includeDynamic: true }));
   const detailInfo = batchStatic(details, { includeDynamic: true });
   const batchInfo = batchStatic(root);
   scene.traverse(o => {
@@ -237,6 +238,8 @@ export function createClassroom({ renderer, scene, camera, options = {} }) {
     refreshShadows() { renderer.shadowMap.needsUpdate = true; },
     setExposure(v) { renderer.toneMappingExposure = v; },
     setFans(on) { fansOn = on; },
+    /** 作品櫃的 9 件裝飾作品(教室設定沒有選作品時顯示)。 */
+    setDecorWorks(on) { decorWorks.visible = !!on; },
     update, render, onResize,
     /** 便利:啟動動畫迴圈(WebXR 相容)。 */
     start() { renderer.setAnimationLoop(() => { update(); render(); }); window.addEventListener('resize', onResize); onResize(); },

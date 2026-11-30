@@ -11,13 +11,22 @@ export function isSafeConfigPath(p) {
   return typeof p === 'string' && /^\/(?!\/)[\w\-./]*\.json$/.test(p) && !p.includes('..');
 }
 
-const DEFAULT_ASSETS = '/files/boards/';
+const DEFAULT_ASSETS = '/files/boards/', DEFAULT_WORKS = '/files/works/';
 /** 設定檔所在資料夾的 boards/(開發用範例:/samples/x.json → /samples/boards/)。 */
 export const assetBaseFor = path => path.replace(/[^/]*$/, '') + 'boards/';
+/** 開發用:設定檔資料夾的 works/(catalog.json + <id>/full.glb …)。P6 起作品資料由 /api/join 提供。 */
+export const worksBaseFor = path => path.replace(/[^/]*$/, '') + 'works/';
 
-/** 驗證後回傳 { config, source, errors, assetBase }。任何失敗都退回預設教室,畫面一定能起來。 */
+/** 作品資料(id → { id, title, seat, author_name, bbox, … })。只收格式正確的 id。 */
+export function catalogMap(list) {
+  const m = new Map();
+  for (const w of Array.isArray(list) ? list : []) if (w && /^wrk_[A-Za-z0-9]{1,32}$/.test(w.id)) m.set(w.id, w);
+  return m;
+}
+
+/** 驗證後回傳 { config, source, errors, assetBase, worksBase, works }。任何失敗都退回預設教室,畫面一定能起來。 */
 export async function loadClassroomConfig({ path, fetchImpl = globalThis.fetch } = {}) {
-  const fallback = errors => ({ config: DEFAULT_CLASSROOM, source: 'default', errors, assetBase: DEFAULT_ASSETS });
+  const fallback = errors => ({ config: DEFAULT_CLASSROOM, source: 'default', errors, assetBase: DEFAULT_ASSETS, worksBase: DEFAULT_WORKS, works: new Map() });
   if (!path) return fallback([]);
   if (!isSafeConfigPath(path)) return fallback([{ path: '', msg: `不接受的設定路徑:${path}` }]);
   try {
@@ -26,7 +35,12 @@ export async function loadClassroomConfig({ path, fetchImpl = globalThis.fetch }
     const cfg = await res.json();
     const v = validateClassroom(cfg, { scenes: SCENE_IDS });
     if (!v.ok) return fallback(v.errors);
-    return { config: cfg, source: path, errors: [], assetBase: assetBaseFor(path) };
+    const worksBase = worksBaseFor(path);
+    let works = new Map();
+    if ((cfg.cabinet?.length ?? 0) + (cfg.showcase?.length ?? 0) > 0) {
+      try { const r = await fetchImpl(`${worksBase}catalog.json`); if (r.ok) works = catalogMap(await r.json()); } catch { /* 沒有作品資料:櫃子顯示裝飾作品 */ }
+    }
+    return { config: cfg, source: path, errors: [], assetBase: assetBaseFor(path), worksBase, works };
   } catch (e) {
     return fallback([{ path: '', msg: `讀取失敗:${e.message}` }]);
   }

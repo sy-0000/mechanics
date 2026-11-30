@@ -47,22 +47,24 @@ export function createDisplayCabinet(parent) {
     gl.renderOrder = 1;
     mk(dg, cyl(0.007, 0.007, 0.08, 8), std(C.steel), { pos: [-s * (dw / 2 - 0.05), 0, 0.02] });
   }
-  // 作品(全部自然木色,僅極淡彩繪)
+  // 裝飾作品(全部自然木色,僅極淡彩繪)。另外一組(dynamic),教室設定有選作品時整組隱藏
+  const decor = group(g, 'decorWorks'); decor.userData.dynamic = true;
   const y1 = levels[0] + 0.0, y2 = shelves[0] + 0.009, y3 = shelves[1] + 0.009, y4 = shelves[2] + 0.009;
   // 底層:海浪小船、鳥屋、木齒輪時鐘
-  createWaveBoat(g, { pos: [-0.55, y1 + 0.0, 0.02], rot: [0, 0.15, 0] });
-  createBirdhouse(g, { pos: [0.05, y1, 0.0], rot: [0, -0.3, 0] });
-  createWoodenGearClock(g, { pos: [0.55, y1, 0.0], rot: [0, -0.1, 0] });
+  createWaveBoat(decor, { pos: [-0.55, y1 + 0.0, 0.02], rot: [0, 0.15, 0] });
+  createBirdhouse(decor, { pos: [0.05, y1, 0.0], rot: [0, -0.3, 0] });
+  createWoodenGearClock(decor, { pos: [0.55, y1, 0.0], rot: [0, -0.1, 0] });
   // 第二層:三齒輪展示板、揮手小木人、筆筒
-  createGearBoard(g, { pos: [-0.5, y2, -0.02], rot: [0, 0.1, 0] });
-  createWavingFigure(g, { pos: [0.1, y2, 0.0], rot: [0, -0.25, 0] });
-  createPenHolder(g, { pos: [0.55, y2, 0.02] });
+  createGearBoard(decor, { pos: [-0.5, y2, -0.02], rot: [0, 0.1, 0] });
+  createWavingFigure(decor, { pos: [0.1, y2, 0.0], rot: [0, -0.25, 0] });
+  createPenHolder(decor, { pos: [0.55, y2, 0.02] });
   // 第三層:兩台橡皮筋小車、伸縮夾
-  createRubberBandCar(g, { pos: [-0.6, y3, 0.02], rot: [0, 0.4, 0] });
-  createRubberBandCar(g, { pos: [-0.3, y3, -0.02], rot: [0, -0.2, 0], tint: '#C9D2D8' });
-  createScissorExtender(g, { pos: [0.35, y3, 0.0], rot: [0, -0.1, 0] });
+  createRubberBandCar(decor, { pos: [-0.6, y3, 0.02], rot: [0, 0.4, 0] });
+  createRubberBandCar(decor, { pos: [-0.3, y3, -0.02], rot: [0, -0.2, 0], tint: '#C9D2D8' });
+  createScissorExtender(decor, { pos: [0.35, y3, 0.0], rot: [0, -0.1, 0] });
   // 頂層:兩隻 2D 鴨子(其一為拉線玩具)
-  createDuck(g, { pos: [-0.35, y4, 0.0], rot: [0, 0.25, 0] });
-  createDuck(g, { pos: [0.2, y4, 0.02], rot: [0, -0.3, 0], pullToy: true });
+  createDuck(decor, { pos: [-0.35, y4, 0.0], rot: [0, 0.25, 0] });
+  createDuck(decor, { pos: [0.2, y4, 0.02], rot: [0, -0.3, 0], pullToy: true });
+  g.userData.decor = decor;
   return g;
 }

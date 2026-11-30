@@ -1,0 +1,242 @@
+[
+  {
+    "id": "wrk_s01",
+    "title": "橡皮筋動力車",
+    "seat": 3,
+    "author_name": "王小明",
+    "tris": 2108,
+    "tris_lod": 264,
+    "draw_calls": 4,
+    "bbox": [
+      0.23,
+      0.124,
+      0.14
+    ],
+    "bytes_full": 80392,
+    "bytes_lod": 29716
+  },
+  {
+    "id": "wrk_s02",
+    "title": "紙箱機器人",
+    "seat": 7,
+    "author_name": "陳怡君",
+    "tris": 4952,
+    "tris_lod": 280,
+    "draw_calls": 6,
+    "bbox": [
+      0.218,
+      0.355,
+      0.092
+    ],
+    "bytes_full": 139140,
+    "bytes_lod": 31448
+  },
+  {
+    "id": "wrk_s03",
+    "title": "小木屋",
+    "seat": 12,
+    "author_name": "",
+    "tris": 830,
+    "tris_lod": 60,
+    "draw_calls": 5,
+    "bbox": [
+      0.194,
+      0.23,
+      0.2
+    ],
+    "bytes_full": 29556,
+    "bytes_lod": 7680
+  },
+  {
+    "id": "wrk_s04",
+    "title": "風車",
+    "seat": 5,
+    "author_name": "林志豪",
+    "tris": 912,
+    "tris_lod": 148,
+    "draw_calls": 4,
+    "bbox": [
+      0.16,
+      0.41,
+      0.1
+    ],
+    "bytes_full": 43280,
+    "bytes_lod": 17164
+  },
+  {
+    "id": "wrk_s05",
+    "title": "帆船",
+    "seat": 18,
+    "author_name": "張雅婷",
+    "tris": 350,
+    "tris_lod": 70,
+    "draw_calls": 5,
+    "bbox": [
+      0.269,
+      0.26,
+      0.084
+    ],
+    "bytes_full": 17156,
+    "bytes_lod": 8764
+  },
+  {
+    "id": "wrk_s06",
+    "title": "齒輪塔",
+    "seat": 21,
+    "author_name": "黃柏翰",
+    "tris": 7212,
+    "tris_lod": 1652,
+    "draw_calls": 7,
+    "bbox": [
+      0.231,
+      0.26,
+      0.182
+    ],
+    "bytes_full": 691916,
+    "bytes_lod": 179628
+  },
+  {
+    "id": "wrk_s07",
+    "title": "檯燈",
+    "seat": 9,
+    "author_name": "李承恩",
+    "tris": 1728,
+    "tris_lod": 130,
+    "draw_calls": 4,
+    "bbox": [
+      0.172,
+      0.296,
+      0.14
+    ],
+    "bytes_full": 64332,
+    "bytes_lod": 15280
+  },
+  {
+    "id": "wrk_s08",
+    "title": "水火箭",
+    "seat": 14,
+    "author_name": "吳宗翰",
+    "tris": 900,
+    "tris_lod": 156,
+    "draw_calls": 3,
+    "bbox": [
+      0.141,
+      0.375,
+      0.122
+    ],
+    "bytes_full": 34688,
+    "bytes_lod": 18052
+  },
+  {
+    "id": "wrk_s09",
+    "title": "小椅子",
+    "seat": 2,
+    "author_name": "周佳蓉",
+    "tris": 600,
+    "tris_lod": 132,
+    "draw_calls": 3,
+    "bbox": [
+      0.14,
+      0.25,
+      0.141
+    ],
+    "bytes_full": 32460,
+    "bytes_lod": 15444
+  },
+  {
+    "id": "wrk_s10",
+    "title": "陶土花瓶",
+    "seat": 25,
+    "author_name": "許庭瑋",
+    "tris": 47288,
+    "tris_lod": 1568,
+    "draw_calls": 2,
+    "bbox": [
+      0.175,
+      0.26,
+      0.175
+    ],
+    "bytes_full": 1056880,
+    "bytes_lod": 170536
+  },
+  {
+    "id": "wrk_s11",
+    "title": "拱橋",
+    "seat": 16,
+    "author_name": "",
+    "tris": 292,
+    "tris_lod": 120,
+    "draw_calls": 3,
+    "bbox": [
+      0.3,
+      0.108,
+      0.07
+    ],
+    "bytes_full": 21164,
+    "bytes_lod": 14160
+  },
+  {
+    "id": "wrk_s12",
+    "title": "聖誕樹",
+    "seat": 30,
+    "author_name": "蔡宜蓁",
+    "tris": 5000,
+    "tris_lod": 98,
+    "draw_calls": 5,
+    "bbox": [
+      0.183,
+      0.298,
+      0.18
+    ],
+    "bytes_full": 166692,
+    "bytes_lod": 11856
+  },
+  {
+    "id": "wrk_s13",
+    "title": "陶碗",
+    "seat": 27,
+    "author_name": "鄭心怡",
+    "tris": 47672,
+    "tris_lod": 1500,
+    "draw_calls": 1,
+    "bbox": [
+      0.201,
+      0.1,
+      0.201
+    ],
+    "bytes_full": 1061028,
+    "bytes_lod": 163276
+  },
+  {
+    "id": "wrk_s14",
+    "title": "花瓶二號",
+    "seat": 28,
+    "author_name": "",
+    "tris": 47672,
+    "tris_lod": 1500,
+    "draw_calls": 1,
+    "bbox": [
+      0.153,
+      0.3,
+      0.153
+    ],
+    "bytes_full": 1061028,
+    "bytes_lod": 163280
+  },
+  {
+    "id": "wrk_s15",
+    "title": "高腳杯",
+    "seat": 29,
+    "author_name": "劉冠宇",
+    "tris": 47672,
+    "tris_lod": 1500,
+    "draw_calls": 1,
+    "bbox": [
+      0.164,
+      0.24,
+      0.164
+    ],
+    "bytes_full": 1061028,
+    "bytes_lod": 163236
+  }
+]

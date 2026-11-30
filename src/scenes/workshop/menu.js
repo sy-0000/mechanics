@@ -7,8 +7,10 @@ import { XRHandModelFactory } from 'three/addons/webxr/XRHandModelFactory.js';
 // 開啟方式:電腦按 Y;Quest 左手把 Y 鍵(xr-standard:左手 buttons[5]);手勢模式左手掌心朝上時,掌上出現小按鈕,碰一下開啟。
 // 項目:外部傳入的教具列表(名稱、圖示)+ 固定的三個站位「座位」「黑板前」「作品櫃前」。
 // 跟隨 / 暫停模式時 setLocked(true):教具項目變灰(仍可點,由 app 播提示音),站位永遠可選。
+// 項目欄位:keepOpen(選了不關選單,用於子選單)、checked(打勾)、icon(圖片網址 / 1–2 字 / 函式)、hideFixed(整頁不顯示站位)。
 const FAMILY = `"ChalkTC", "Noto Sans TC", "WenQuanYi Zen Hei", sans-serif`;
-const ROW = 72, PADY = 26, CW = 512;
+const ROW_MAX = 72, PADY = 26, CW = 512, H_MAX = 1024;
+let ROW = ROW_MAX;
 const Y_BUTTON = 5; // 左手 xr-standard:4 = X, 5 = Y(需實機確認)
 const FIXED = [{ id: '__seat', name: '座位', fixed: 'seat' }, { id: '__board', name: '黑板前', fixed: 'board' }, { id: '__gallery', name: '作品櫃前', fixed: 'gallery' }];
 
@@ -32,31 +34,40 @@ export function createMenu({ renderer, scene, camera, domElement }) {
   const selectCbs = [];
   const canvas = document.createElement('canvas'); canvas.width = CW; canvas.height = 256;
   const g = canvas.getContext('2d');
-  const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace;
+  let tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace;
   const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, fog: false, toneMapped: false });
   const panel = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat);
   panel.visible = false; panel.renderOrder = 9000; panel.name = 'menuPanel';
   const iconImgs = new Map();
 
-  const all = () => [...items, ...FIXED];
+  const all = () => (items.some(it => it.hideFixed) ? items : [...items, ...FIXED]);
   function redraw() {
-    const list = all(), H = Math.min(1024, PADY * 2 + list.length * ROW + 10);
-    if (canvas.height !== H) canvas.height = H;
+    const list = all();
+    ROW = Math.min(ROW_MAX, Math.floor((H_MAX - PADY * 2 - 10) / Math.max(1, list.length)));   // 項目多時列高縮小,全部放得下
+    const H = Math.min(H_MAX, PADY * 2 + list.length * ROW + 10);
+    if (canvas.height !== H) {
+      // 畫布高度改變(項目數不同):three 的貼圖在 GPU 上是固定大小,要換一張新的,否則會沿用舊圖被拉長
+      canvas.height = H;
+      tex.dispose(); tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace; mat.map = tex;
+    }
     // 木框小黑板
     g.fillStyle = '#AE977A'; g.beginPath(); g.roundRect(0, 0, CW, H, 22); g.fill();
     g.fillStyle = C.board; g.beginPath(); g.roundRect(12, 12, CW - 24, H - 24, 14); g.fill();
     list.forEach((it, i) => {
       const y = PADY + i * ROW;
-      if (i === items.length && items.length) { g.fillStyle = 'rgba(240,238,230,0.35)'; g.fillRect(40, y - 4, CW - 80, 2); }
+      if (i === items.length && items.length && list.length > items.length) { g.fillStyle = 'rgba(240,238,230,0.35)'; g.fillRect(40, y - 4, CW - 80, 2); }
       if (i === hover) { g.fillStyle = 'rgba(240,238,230,0.12)'; g.beginPath(); g.roundRect(24, y + 2, CW - 48, ROW - 6, 12); g.fill(); }
       g.globalAlpha = locked && !it.fixed ? 0.35 : 1;          // 鎖定時教具變灰
-      drawIcon(g, it, 70, y + ROW / 2, 40);
-      g.fillStyle = CHALK_COLORS.white; g.font = `40px ${FAMILY}`; g.textBaseline = 'middle'; g.textAlign = 'left';
+      drawIcon(g, it, 70, y + ROW / 2, Math.min(40, ROW - 16));
+      g.fillStyle = CHALK_COLORS.white; g.font = `${Math.min(40, ROW - 24)}px ${FAMILY}`; g.textBaseline = 'middle'; g.textAlign = 'left';
       g.fillText(it.name ?? it.id, 112, y + ROW / 2 + 2);
+      if (it.checked) { g.strokeStyle = CHALK_COLORS.yellow; g.lineWidth = 5; g.lineCap = 'round'; g.beginPath(); const cx = CW - 70, cy = y + ROW / 2; g.moveTo(cx - 14, cy); g.lineTo(cx - 4, cy + 11); g.lineTo(cx + 16, cy - 13); g.stroke(); }
       g.globalAlpha = 1;
     });
     tex.needsUpdate = true;
     const wM = 0.26; panel.scale.set(wM, wM * H / CW, 1);
+    // 重畫會重設大小(例如縮圖圖示載入完成時),開著的話要重新擺放,不然面板會超出畫面
+    if (open) { if (renderer.xr.isPresenting) placeVR?.(); else placeDesktop(); }
   }
   loadChalkFont().then(redraw);
 
@@ -114,7 +125,7 @@ export function createMenu({ renderer, scene, camera, domElement }) {
   }
   function choose(i) {
     const it = all()[i]; if (!it) return;
-    close();
+    if (!it.keepOpen) close();
     selectCbs.forEach(cb => cb(it.fixed ? { type: 'view', view: it.fixed, id: it.id } : { type: 'teachingAid', id: it.id, item: it }));
   }
   function pickWithRay(obj) {
@@ -192,7 +203,7 @@ export function createMenu({ renderer, scene, camera, domElement }) {
 
   redraw();
   return {
-    setItems(list) { items = (list ?? []).map(it => ({ id: it.id, name: it.name, icon: it.icon })); items.forEach(it => { if (typeof it.icon === 'string' && it.icon.length > 2) { const img = new Image(); img.onload = () => { it.icon = img; redraw(); }; img.src = it.icon; } }); redraw(); if (open) openMenu(); },
+    setItems(list) { hover = -1; items = (list ?? []).map(it => ({ id: it.id, name: it.name, icon: it.icon, keepOpen: !!it.keepOpen, checked: !!it.checked, hideFixed: !!it.hideFixed })); items.forEach(it => { if (typeof it.icon === 'string' && it.icon.length > 2) { const img = new Image(); img.onload = () => { it.icon = img; redraw(); }; img.src = it.icon; } }); redraw(); if (open) openMenu(); },
     open: openMenu, close, toggle,
     setLocked(on) { if (locked !== !!on) { locked = !!on; redraw(); if (open && !renderer.xr.isPresenting) placeDesktop(); } },
     get locked() { return locked; },

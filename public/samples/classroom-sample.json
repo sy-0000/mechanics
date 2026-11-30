@@ -89,8 +89,40 @@
       "right": null
     }
   ],
-  "cabinet": [],
-  "showcase": [],
+  "cabinet": [
+    "wrk_s01",
+    "wrk_s02",
+    "wrk_s03",
+    "wrk_s04",
+    "wrk_s05",
+    "wrk_s06",
+    "wrk_s07",
+    "wrk_s08",
+    "wrk_s09",
+    "wrk_s10",
+    "wrk_s11",
+    "wrk_s12"
+  ],
+  "showcase": [
+    [
+      "wrk_s10",
+      "wrk_s13",
+      "wrk_s14",
+      "wrk_s15"
+    ],
+    [
+      "wrk_s01",
+      "wrk_s02"
+    ],
+    [
+      "wrk_s06"
+    ],
+    [
+      "wrk_s03",
+      "wrk_s05",
+      "wrk_s12"
+    ]
+  ],
   "quiz": [
     {
       "id": "q1",
