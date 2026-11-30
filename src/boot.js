@@ -9,7 +9,7 @@ import { createSync } from './net/sync.js';
 import { resumeAudio } from './audio/sfx.js';
 import { normalizeView } from './net/protocol.js';
 
-export async function boot({ name = '', room = '', clientId, quality, debug = false, aid, view, configPath, cam, enterXR = false, perfLog = false } = {}) {
+export async function boot({ name = '', code = '', seat = null, clientId, quality, debug = false, aid, view, configPath, cam, enterXR = false, perfLog = false } = {}) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   document.body.appendChild(renderer.domElement);
   const scene = new THREE.Scene();
@@ -22,15 +22,15 @@ export async function boot({ name = '', room = '', clientId, quality, debug = fa
 
   let sync = null;
   const app = createApp({ renderer, scene, camera, classroom, config, assetBase, worksBase, works, onProgress: () => sync?.sendProgress(app.state.currentId, app.state.stage ?? 0, app.badges()) });
-  if (room) {
+  if (code) {
     sync = createSync({
-      room, name, clientId,
+      code, seat, name, clientId,
       onState: s => app.applyServerState(s),
       onConnChange: online => { offline.style.display = online ? 'none' : 'block'; },
     });
   }
   const offline = document.createElement('div');
-  Object.assign(offline.style, { position: 'fixed', left: '50%', top: '10px', transform: 'translateX(-50%)', font: '14px system-ui,sans-serif', color: '#5A4C38', background: 'rgba(254,253,245,0.85)', padding: '4px 12px', borderRadius: '999px', zIndex: 5, display: room ? 'none' : 'none' });
+  Object.assign(offline.style, { position: 'fixed', left: '50%', top: '10px', transform: 'translateX(-50%)', font: '14px system-ui,sans-serif', color: '#5A4C38', background: 'rgba(254,253,245,0.85)', padding: '4px 12px', borderRadius: '999px', zIndex: 5, display: 'none' });
   offline.textContent = '單機模式';
   document.body.appendChild(offline);
 

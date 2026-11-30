@@ -11,14 +11,14 @@
 | P2 黑板新版 | 左塊主題版式、中右文字 / 圖片、多頁 | ✅ |
 | P3 射線與選單 | 手把 / 手勢射線、選單新項目、`gallery` 站位 | ✅ |
 | P4 中央桌與作品顯示 | 1–4 件排列、名牌、轉盤、作品櫃 12 位、GLB 載入 | ✅ |
-| P5 後端基礎 | D1 / R2、migration、管理員、邀請碼、老師帳號、教室 CRUD、`ClassroomLive` | ⬜ |
+| P5 後端基礎 | D1 / R2、migration、管理員、邀請碼、老師帳號、教室 CRUD、`ClassroomLive` | ✅ |
 | P6 學生入口 | 教室代碼 + 座號、接手、裝置記憶、設定版本更新 | ⬜ |
 | P7 作品上傳 | `/upload`、瀏覽器內簡化、核准、預先下載 | ⬜ |
 | P8 測驗 | 選項牌、作答、統計、公布、CSV | ⬜ |
 | P9 老師頁 | 背包式作品選擇、黑板預覽、控場整合 | ⬜ |
 | P10 管理頁 | 學期審查、用量統計 | ⬜ |
 
-**下一步:P5 後端基礎**(等使用者確認 P4 後開始)。
+**下一步:P6 學生入口**(等使用者確認 P5 後開始)。
 
 ### P0 清理
 
@@ -82,6 +82,18 @@
 | 中央桌 4 件(畫面增加,含陰影 pass) | +9 / +35.4 萬面 | — |
 | 作品櫃 12 件簡化版 | 12 Mesh / 4,678 面;比裝飾作品 +8 draw calls、−4.9 萬面 | ≤ 24 / ≤ 3.6 萬 |
 | 最壞情況合計(教室 + 桌 4 件 + 櫃 12 件) | 197 draw calls / 73.5 萬面 | ≤ 260 / ≤ 75 萬 |
+
+### P5 後端基礎
+
+- [x] D1 migration `worker/migrations/0001_init.sql`(規格 11 的資料表 + `admin_sessions`、`rate_limits`);`wrangler.toml` 綁定 D1(`DB`)、R2(`FILES`)、Durable Object `ClassroomLive`(舊的 `Room` 刪除)。
+- [x] 協定 v2(`src/net/protocol.js`):規格 13.1 的狀態(`viewpoint`、`table`、`boardPage`、`quiz`、`configVersion`),伺服器端用純函式 `applyCmd` 驗證老師指令。
+- [x] REST API:管理員登入、邀請碼(一次性、可設到期)、老師清單與停用;老師註冊 / 登入 / 登出(PBKDF2-SHA256 100k 次、session token 只存雜湊、HttpOnly + Secure + SameSite=Strict);教室列表 / 建立(上限 10)/ 讀取 / 儲存(驗證 + 版本衝突 409 + 作品必須已核准)/ 刪除 / 換代碼。登入失敗每 IP 每分鐘 10 次限流;非同源與非 JSON 的寫入請求拒絕。
+- [x] `ClassroomLive`:每間教室一個(`idFromName(classroomId)`);學生用教室代碼連線,老師用 session cookie 且必須是擁有者;存檔後設定版本推給學生;踢出座號、全員重新定位、教室刪除時關閉所有連線;沿用 Hibernation、4 KB 上限、限流、24 小時清除。
+- [x] 前端:學生連線改用教室代碼(起始頁暫時是「教室代碼 + 座號 + 名字」,P6 改成選座號);app 套用新狀態格式。老師頁先做「登入 / 註冊、我的教室、上課控場」;新增管理頁(登入、邀請碼、老師清單)。`TEACHER_PIN` 移除。
+- [x] 驗證:`npm test` 111 項通過;`npm run test:integration`(全新本機 D1 / R2 / DO)24 項通過,含「兩間教室同時上課互不干擾」;`scripts/e2e-live.mjs` 瀏覽器端對端:管理員產生邀請碼 → 老師註冊 → 建立教室 → 上課控場 → 學生用代碼進來 → 跟隨 / 中央桌 / 站位 / 翻頁 / 暫停都同步到學生的 3D 畫面。
+- [x] 截圖:`p5-admin`、`p5-teacher-home`、`p5-teacher-live`、`p5-student-board`。
+- [ ] `scripts/loadtest.js` 還是舊協定,P6 依新入口改寫並跑 20 人壓力測試。
+- [ ] 正式部署需要使用者建立 D1 / R2 並把 `database_id` 填進 `wrangler.toml`(見 README)。
 
 ---
 

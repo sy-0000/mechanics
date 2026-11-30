@@ -41,21 +41,51 @@ BASE=http://localhost:5173/ node scripts/shots.mjs "aid=wiper|wiper" "aid=gears&
 
 `measure.mjs` 寫出 `docs/perf.json`;`shots.mjs` 用 Playwright 截圖到 `docs/screenshots/`。
 
+後端整合測試(自動建置、在暫存資料夾建立本機 D1 / R2、啟動 `wrangler dev`、跑完關閉):
+
+```bash
+npm run test:integration
+```
+
+本機跑整套(老師頁 `/teacher`、管理頁 `/admin`):先 `cp .dev.vars.example .dev.vars` 設管理員密碼,再
+
+```bash
+npx wrangler d1 migrations apply DB --local
+```
+
+```bash
+npm run preview:worker
+```
+
 ## 部署
 
 ```bash
 npx wrangler login
 ```
 
+第一次部署前建立資料庫與檔案空間,把 `d1 create` 印出的 `database_id` 填進 `wrangler.toml`:
+
 ```bash
-npx wrangler secret put TEACHER_PIN
+npx wrangler d1 create mechanics
+```
+
+```bash
+npx wrangler r2 bucket create mechanics-files
+```
+
+```bash
+npx wrangler d1 migrations apply DB --remote
+```
+
+```bash
+npx wrangler secret put ADMIN_PASSWORD
 ```
 
 ```bash
 npm run deploy
 ```
 
-活動當天:學生開 `https://<網域>/?room=<房間碼>`,老師開 `https://<網域>/teacher.html`。
+使用流程:管理員在 `/admin` 產生邀請碼 → 老師在 `/teacher` 用邀請碼註冊、建立教室、拿到 6 碼教室代碼 → 學生開首頁輸入教室代碼與座號。
 
 ## 使用者可以補的資料
 

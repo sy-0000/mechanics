@@ -281,12 +281,10 @@ export function createApp({ renderer, scene, camera, classroom, onProgress, conf
       if (t.kind === 'works') { const l = (t.works ?? []).slice(0, 4); if (l.join() !== G.workIds.join()) showWorks(l); }
       else if (t.kind === 'aid' && t.aid && t.aid !== G.currentId) select(t.aid, { stage: t.stage });
       else if (t.kind === 'empty' && (G.current || G.workIds.length)) { if (G.current) { unload(); classroom.board.clearZones(['center', 'right']); G.pageId = null; } showWorks([]); }
-    } else if (G.mode !== 'free') {
-      if (s.level && s.level !== G.currentId) select(s.level, { stage: s.stage });
-      else if (s.stage !== undefined && s.stage !== G.stage) setStage(s.stage);
+      if (t.kind === 'aid' && t.aid === G.currentId && t.stage !== undefined && t.stage !== G.stage) setStage(t.stage);
     }
     if (s.viewSeq !== undefined && s.viewSeq !== G.viewSeq) {
-      const view = normalizeView(s.view);
+      const view = normalizeView(s.viewpoint ?? s.view);
       const first = G.viewSeq === 0 && view === 'seat';
       G.viewSeq = s.viewSeq;
       if (!first && view) classroom.views.goTo(view);

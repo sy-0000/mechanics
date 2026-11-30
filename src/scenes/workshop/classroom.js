@@ -230,7 +230,7 @@ export function createClassroom({ renderer, scene, camera, options = {} }) {
 
   return {
     anchors, board: boardApi, views: { goTo: views.goTo, onChange: views.onChange, get current() { return views.current; }, get moving() { return views.moving; }, controls: views.controls }, menu: {
-      setItems: menu.setItems, setLocked: menu.setLocked, open: menu.open, close: menu.close, toggle: menu.toggle, get isOpen() { return menu.isOpen; }, panel: menu.panel,
+      setItems: menu.setItems, setLocked: menu.setLocked, get locked() { return menu.locked; }, open: menu.open, close: menu.close, toggle: menu.toggle, get isOpen() { return menu.isOpen; }, panel: menu.panel,
       onSelect(cb) { return menu.onSelect(sel => { if (sel.type === 'teachingAid') cb(sel.id, sel.item); }); },
     },
     setQuality, get quality() { return quality; },
