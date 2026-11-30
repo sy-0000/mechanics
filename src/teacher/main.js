@@ -1,6 +1,6 @@
 // 老師頁(規格 v3 第 14 節)。P5 先做:登入 / 註冊、我的教室(建立、匯入、匯出、換代碼、刪除)、上課控場。
 // 教室編輯器(黑板、作品櫃、測驗、名冊)、待核准作品、測驗結果在 P9。
-import { decode, teacher as T } from '../net/protocol.js';
+import { decode, teacher as T, MAX_SERVER_MESSAGE_BYTES } from '../net/protocol.js';
 import { BADGES } from '../teach/missions.js';
 import { api, esc, downloadJson, STYLE } from './common.js';
 
@@ -88,7 +88,7 @@ async function home(msg = '') {
       if (act === 'live') return live(id);
       if (act === 'export') { const x = await api('GET', `/api/classrooms/${id}`); if (x.ok) downloadJson(x.data.classroom.config, `classroom-${c.code}.json`); return; }
       if (act === 'code') { if (!confirm(`換掉教室代碼 ${c.code}?舊代碼會立刻失效。`)) return; const x = await api('POST', `/api/classrooms/${id}/code`); x.ok ? home() : err(x.data.message); return; }
-      if (act === 'delete') { if (!confirm(`刪除「${c.title}」?黑板圖片與測驗紀錄會一起刪除,無法復原。`)) return; const x = await api('DELETE', `/api/classrooms/${id}`); x.ok ? home() : err(x.data.message); }
+      if (act === 'delete') { if (!confirm(`刪除「${c.title}」?這間教室的學生作品、黑板圖片與測驗紀錄會一起刪除,無法復原。`)) return; const x = await api('DELETE', `/api/classrooms/${id}`); x.ok ? home() : err(x.data.message); }
     };
   }
 }
@@ -103,7 +103,7 @@ async function live(id) {
   function connect() {
     ws = new WebSocket(`${proto}://${location.host}/ws?code=${encodeURIComponent(room.code)}&role=teacher`);
     ws.onmessage = ev => {
-      const { ok, msg } = decode(ev.data); if (!ok) return;
+      const { ok, msg } = decode(ev.data, MAX_SERVER_MESSAGE_BYTES); if (!ok) return;
       if (msg.t === 'state') state = msg;
       if (msg.t === 'roster') roster = msg.roster;
       render();

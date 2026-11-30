@@ -1,7 +1,8 @@
 // 即時同步的訊息協定(規格 v3 第 13 節)。Worker(ClassroomLive)與前端共用。純 JS,無相依。
 
 export const PROTOCOL_VERSION = 2;
-export const MAX_MESSAGE_BYTES = 4096;
+export const MAX_MESSAGE_BYTES = 4096;            // 用戶端 → 伺服器(學生、老師送出的訊息)
+export const MAX_SERVER_MESSAGE_BYTES = 65536;    // 伺服器 → 用戶端(60 人的名冊含徽章會超過 4 KB)
 export const MAX_NAME_LEN = 12;
 export const MAX_SEAT = 60;
 export const RATE_LIMIT_PER_SEC = 10;
@@ -39,17 +40,17 @@ export function sanitizeSeat(v) {
   return Number.isInteger(n) && n >= 1 && n <= MAX_SEAT ? n : null;
 }
 
-/** 編碼:加上 t 與 v,回傳 JSON 字串;超過 4KB 丟出錯誤 */
-export function encode(t, payload = {}) {
+/** 編碼:加上 t 與 v,回傳 JSON 字串;超過上限(預設 4 KB)丟出錯誤 */
+export function encode(t, payload = {}, max = MAX_MESSAGE_BYTES) {
   const s = JSON.stringify({ t, v: PROTOCOL_VERSION, ...payload });
-  if (byteLength(s) > MAX_MESSAGE_BYTES) throw new Error('message too large');
+  if (byteLength(s) > max) throw new Error('message too large');
   return s;
 }
 
-/** 解碼:回傳 {ok, msg} 或 {ok:false, error}。過大或非 JSON 都拒絕。 */
-export function decode(raw) {
+/** 解碼:回傳 {ok, msg} 或 {ok:false, error}。過大(預設 4 KB;用戶端解伺服器訊息用 MAX_SERVER_MESSAGE_BYTES)或非 JSON 都拒絕。 */
+export function decode(raw, max = MAX_MESSAGE_BYTES) {
   if (typeof raw !== 'string') return { ok: false, error: 'not a string' };
-  if (byteLength(raw) > MAX_MESSAGE_BYTES) return { ok: false, error: 'too large' };
+  if (byteLength(raw) > max) return { ok: false, error: 'too large' };
   let msg;
   try { msg = JSON.parse(raw); } catch { return { ok: false, error: 'bad json' }; }
   if (!msg || typeof msg !== 'object' || typeof msg.t !== 'string') return { ok: false, error: 'bad shape' };
@@ -120,7 +121,8 @@ export function applyCmd(prev, msg) {
 
 // ── 訊息建構 ───────────────────────────────────────────
 export const student = {
-  hello: (clientId, seat, name) => encode('hello', { clientId, seat, name: sanitizeName(name) }),
+  /** takeover = true:這個座號已在別台裝置上線時,接手(舊裝置會被斷線)。 */
+  hello: (clientId, seat, name, takeover = false) => encode('hello', { clientId, seat, name: sanitizeName(name), takeover: !!takeover }),
   progress: (aid, stage, badges) => encode('progress', { aid, stage, badges }),
   ping: () => encode('ping'),
 };
@@ -132,10 +134,15 @@ export const teacher = {
   ping: () => encode('ping'),
 };
 
+const S = MAX_SERVER_MESSAGE_BYTES;
 export const server = {
-  state: (s) => encode('state', s),
-  roster: (list) => encode('roster', { roster: list }),
-  error: (reason) => encode('error', { reason }),
-  recenter: () => encode('recenter'),
-  kicked: () => encode('kicked'),
+  state: (s) => encode('state', s, S),
+  roster: (list) => encode('roster', { roster: list }, S),
+  error: (reason) => encode('error', { reason }, S),
+  recenter: () => encode('recenter', {}, S),
+  kicked: () => encode('kicked', {}, S),
+  /** 這個座號已有另一台裝置在線:問學生要不要接手。 */
+  seatTaken: (seat) => encode('seatTaken', { seat }, S),
+  /** 這台裝置的座號被另一台接手了(之後不要自動重連)。 */
+  takenOver: () => encode('takenOver', {}, S),
 };

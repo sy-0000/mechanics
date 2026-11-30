@@ -21,6 +21,19 @@
     #start button { font-size: 1.3rem; padding: 0.8rem 2.4rem; border: none; border-radius: 12px; background: #2E3230; color: #F2EFE6; cursor: pointer; font-family: inherit; }
     #start button:disabled { background: #B8B2A6; cursor: not-allowed; }
     #start .hint { font-size: 0.95rem; color: #7A6E60; margin: 0; text-align: center; }
+    #start .col { display: flex; flex-direction: column; align-items: center; gap: 1rem; }
+    #start .err { color: #9A3B2C; min-height: 1.3em; margin: 0; }
+    #start a { color: #6E5A44; font-size: 1rem; }
+    #start #code { font: 700 1.8rem/1.2 ui-monospace, Menlo, monospace; letter-spacing: 0.25em; text-align: center; text-transform: uppercase; }
+    #start .seats { display: grid; grid-template-columns: repeat(auto-fit, 76px); justify-content: center; gap: 10px; width: min(760px, 92vw); max-height: 60vh; overflow-y: auto; padding: 4px; }
+    #start .seat { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 76px; padding: 8px 4px; font-size: 1.4rem; border-radius: 10px; background: #FFFDF6; color: #3B3631; border: 2px solid #CFC3AE; }
+    #start .seat span { font-size: 0.8rem; color: #6E5A44; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+    #start .seat i { font-style: normal; font-size: 0.7rem; color: #8A5A2B; }
+    #start .seat.busy { border-style: dashed; background: #F4EEE2; }
+    #start .seat:hover { border-color: #8F7B66; }
+    #start .who { display: flex; flex-direction: column; align-items: center; gap: 0.3rem; font-size: 1.1rem; }
+    #start .who b { font-size: 1.4rem; } #start .who span { color: #6E5A44; }
+    #start .seatbig { font-size: 1.6rem !important; color: #3B3631 !important; }
   </style>
 </head>
 <body>

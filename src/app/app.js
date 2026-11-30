@@ -24,7 +24,9 @@ export const AIDS = {
   crusher: { name: '壓罐機(彩蛋)', icon: '壓', load: () => import('../aids/crusher.js') },
 };
 
-export function createApp({ renderer, scene, camera, classroom, onProgress, config = DEFAULT_CLASSROOM, assetBase = '/files/boards/', worksBase = '/files/works/', works = new Map() }) {
+export function createApp({ renderer, scene, camera, classroom, onProgress, config: config0 = DEFAULT_CLASSROOM, assetBase: assetBase0 = '/files/boards/', worksBase = '/files/works/', works = new Map() }) {
+  // 教室設定可以在上課中更新(老師存檔 → configVersion + 1 → setConfig);works 是同一個 Map,內容就地更新
+  let config = config0, assetBase = assetBase0;
   const kit = getKit();
   const interact = createInteractionManager();
   const haptics = createHaptics(renderer);
@@ -46,7 +48,8 @@ export function createApp({ renderer, scene, camera, classroom, onProgress, conf
     onPick: id => { if (G.mode === 'free' && classroom.views.current === 'gallery') { showWorks(addToTable(G.workIds, id)); sfx.button(); } else sfx.limit(); },
   });
   // 進教室時:先載入櫃子的簡化版,接著在背景下載展示組的精細版(規格 8.5)
-  const ready = cabinet.show(config.cabinet ?? []).then(() => { ctx.refreshInteract(); return loader.preload((config.showcase ?? []).flat().filter(id => works.has(id)).map(id => [id, 'full'])); });
+  const loadCabinet = () => cabinet.show(config.cabinet ?? []).then(() => { ctx.refreshInteract(); return loader.preload((config.showcase ?? []).flat().filter(id => works.has(id)).map(id => [id, 'full'])); });
+  const ready = loadCabinet();
 
   // ---------------- 共用 ctx(傳給每個教具) ----------------
   const ctx = {
@@ -54,14 +57,14 @@ export function createApp({ renderer, scene, camera, classroom, onProgress, conf
     isPaused: () => G.paused,
     feel: (kind, scale) => haptics.pulse(input.activeHand(), kind, scale),
     feelBoth: (kind, scale) => haptics.pulse('both', kind, scale),
-    refreshInteract: () => interact.refresh([anchor, ...eggTargets, cabinet.root]),
+    refreshInteract: () => interact.refresh([anchor, ...eggTargets(), cabinet.root]),
     missionDone: key => missions.isDone(key),
     get from() { return G.prevId; },
   };
 
   // ---------------- 選單 ----------------
   // 選單 = 教室設定的教具清單(順序照設定)
-  const aidList = config.aids.filter(id => AIDS[id]);
+  let aidList = config.aids.filter(id => AIDS[id]);
   // 作品櫃子選單:縮圖清單,點一下上桌 / 拿下來(最多 4 件)
   const cabinetIds = () => (config.cabinet ?? []).filter(id => works.has(id));
   const rootMenu = () => [
@@ -87,9 +90,10 @@ export function createApp({ renderer, scene, camera, classroom, onProgress, conf
 
   // ---------------- 彩蛋入口:教室桌邊的肘節夾鉗與鐵罐 ----------------
   // 教室設定沒有壓罐機時,夾鉗與鐵罐不當入口
-  const eggTargets = aidList.includes('crusher') ? [classroom.anchors.toggleEgg, ...classroom.anchors.cans].filter(Boolean) : [];
-  for (const t of eggTargets) {
-    t.traverse(o => { if (o.isMesh) o.userData.touchable = { onTouch: () => { if (G.mode === 'free' && G.currentId !== 'crusher') select('crusher'); } }; });
+  const allEggs = [classroom.anchors.toggleEgg, ...classroom.anchors.cans].filter(Boolean);
+  const eggTargets = () => (aidList.includes('crusher') ? allEggs : []);
+  for (const t of allEggs) {
+    t.traverse(o => { if (o.isMesh) o.userData.touchable = { onTouch: () => { if (G.mode === 'free' && aidList.includes('crusher') && G.currentId !== 'crusher') select('crusher'); } }; });
   }
 
   // ---------------- 「請看老師」木牌(暫停模式時從桌前升起) ----------------
@@ -291,6 +295,26 @@ export function createApp({ renderer, scene, camera, classroom, onProgress, conf
     }
   }
 
+  // ---------------- 上課中更新教室設定(規格 13.1 configVersion) ----------------
+  /** 套用新的教室設定:選單、黑板、作品櫃、作品資料。不重新載入頁面(VR 不會被踢出)。 */
+  function setConfig({ config: next, works: nextWorks, assetBase: nextAssets }) {
+    config = next;
+    if (nextAssets) assetBase = nextAssets;
+    if (nextWorks) { works.clear(); for (const [k, v] of nextWorks) works.set(k, v); }
+    aidList = config.aids.filter(id => AIDS[id]);
+    // 目前的教具不在新清單 → 卸載;桌上作品只留還有資料的
+    if (G.currentId && !aidList.includes(G.currentId)) { unload(); G.pageId = null; classroom.board.clearZones(['center', 'right']); }
+    if (G.workIds.some(id => !works.has(id))) showWorks(G.workIds.filter(id => works.has(id)));
+    setMenu(menuPage);
+    // 黑板:老師指定的頁 → 目前的頁 → 目前教具的同名頁 → 第一頁(都重畫一次,內容可能改了)
+    if (G.teacherPage && !pageFor(config, G.teacherPage)) G.teacherPage = null;
+    const cur = G.pageId;
+    G.pageId = null;
+    showPage([G.teacherPage, cur, G.currentId, config.boardPages[0].id].find(id => id && pageFor(config, id)));
+    ctx.refreshInteract();
+    return loadCabinet();
+  }
+
   // ---------------- 每幀 ----------------
   function update(dt, now) {
     input.update(now);
@@ -310,7 +334,7 @@ export function createApp({ renderer, scene, camera, classroom, onProgress, conf
   }
 
   return {
-    select, unload: () => { unload(); G.pageId = null; classroom.board.clearZones(['center', 'right']); }, setStage, showPage, showWorks, config, aids: aidList, table, cabinet, loader, ready, update, applyServerState, interact, input, kit, missions,
+    select, unload: () => { unload(); G.pageId = null; classroom.board.clearZones(['center', 'right']); }, setStage, showPage, showWorks, setConfig, get config() { return config; }, get aids() { return aidList; }, table, cabinet, loader, ready, update, applyServerState, interact, input, kit, missions,
     get state() { return G; },
     get current() { return G.current; },
     badges: () => missions.list(),

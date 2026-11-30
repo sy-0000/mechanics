@@ -133,3 +133,14 @@ describe('站位', () => {
     expect(manifest.viewpoints).toEqual(VIEWPOINTS);
   });
 });
+
+describe('伺服器訊息上限', () => {
+  it('60 人名冊(每人 12 個徽章)可以編碼並被用戶端解碼;用戶端訊息仍限 4 KB', async () => {
+    const { server: S, decode: D, MAX_SERVER_MESSAGE_BYTES: M, MAX_MESSAGE_BYTES: C } = await import('../src/net/protocol.js');
+    const roster = Array.from({ length: 60 }, (_, i) => ({ seat: i + 1, name: '一二三四五六七八九十一二', aid: 'wiper', stage: 2, badges: Array.from({ length: 12 }, (_, k) => `gears:badge-${k}`), online: true }));
+    const raw = S.roster(roster);
+    expect(raw.length).toBeGreaterThan(C);
+    expect(D(raw).ok).toBe(false);                 // 用預設(用戶端送來的上限)會拒絕
+    expect(D(raw, M).ok).toBe(true);               // 用戶端解伺服器訊息用 64 KB 上限
+  });
+});

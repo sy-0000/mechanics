@@ -1,7 +1,7 @@
 // 即時同步整合測試(規格 v3 第 13 節):每間教室一個 ClassroomLive,兩間教室同時上課互不干擾。
 // 需要 wrangler dev:`npm run test:integration` 會自動啟動。
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { serverUp, newTeacher, connect, enc } from './helpers/server.js';
+import { serverUp, newTeacher, connect, enc, client } from './helpers/server.js';
 
 describe.skipIf(!serverUp)('ClassroomLive', () => {
   let A, B, roomA, roomB, tA, tB, a1, a2, b1;
@@ -83,5 +83,62 @@ describe.skipIf(!serverUp)('ClassroomLive', () => {
     expect((await B.del(`/api/classrooms/${R.id}`)).status).toBe(200);
     expect(await s.closed).toBe(4004);
     await expect(connect({ code: R.code })).rejects.toMatchObject({ status: 404 });
+  });
+});
+
+describe.skipIf(!serverUp)('學生入口(P6)', () => {
+  let A, room;
+  beforeAll(async () => {
+    A = await newTeacher();
+    room = (await A.post('/api/classrooms', {})).data.classroom;
+    const cfg = { ...room.config, roster: [{ seat: 1, name: '王小明' }, { seat: 2, name: '' }],
+      quiz: [{ id: 'q1', q: '雨刷是哪一種四連桿?', choices: ['雙曲柄', '曲柄搖桿'], answer: 1 }] };
+    expect((await A.put(`/api/classrooms/${room.id}`, { config: cfg })).status).toBe(200);
+  });
+
+  it('GET /api/join/:code:公開欄位、名冊;不含測驗與答案;代碼不分大小寫', async () => {
+    const r = await client().get(`/api/join/${room.code.toLowerCase()}`);
+    expect(r.status).toBe(200);
+    expect(r.data.classroom).toMatchObject({ code: room.code, configVersion: 2 });
+    expect(r.data.config.aids).toHaveLength(7);
+    expect(r.data.config.roster).toEqual([{ seat: 1, name: '王小明' }, { seat: 2, name: '' }]);
+    expect(r.data.config).not.toHaveProperty('quiz');
+    expect(JSON.stringify(r.data)).not.toContain('曲柄搖桿"],"answer');
+    expect(r.data.assetBase).toBe(`/files/boards/${room.id}/`);
+    expect(r.data.works).toEqual([]);
+    expect(r.data.onlineSeats).toEqual([]);
+  });
+  it('找不到代碼 404;同一個 IP 猜錯 20 次後 429', async () => {
+    const c = client(`198.51.100.${Math.floor(Math.random() * 250)}`);
+    for (let i = 0; i < 20; i++) expect((await c.get('/api/join/ZZZZZZ')).status).toBe(404);
+    expect((await c.get(`/api/join/${room.code}`)).status).toBe(429);
+  });
+  it('hello 必須有座號', async () => {
+    const s = await connect({ code: room.code });
+    s.send(enc('hello', { clientId: 'noseat', name: '小明' }));
+    expect(await s.closed).toBe(4000);
+  });
+  it('同一座號第二台裝置:先問要不要接手;接手後舊裝置斷線(4005)、名冊只剩新裝置;在線座號出現在 join', async () => {
+    const d1 = await connect({ code: room.code }); d1.send(enc('hello', { clientId: 'dev-1', seat: 7, name: '小芳' }));
+    await d1.next(m => m.t === 'state');
+    expect((await client().get(`/api/join/${room.code}`)).data.onlineSeats).toEqual([7]);
+    const d2 = await connect({ code: room.code }); d2.send(enc('hello', { clientId: 'dev-2', seat: 7, name: '小芳' }));
+    expect(await d2.next(m => m.t === 'seatTaken')).toMatchObject({ seat: 7 });
+    expect(await d1.silent(m => m.t === 'takenOver', 500)).toBe(true);     // 還沒接手:舊裝置不受影響
+    d2.send(enc('hello', { clientId: 'dev-2', seat: 7, name: '小芳', takeover: true }));
+    await d1.next(m => m.t === 'takenOver');
+    expect(await d1.closed).toBe(4005);
+    await d2.next(m => m.t === 'state');
+    const t = await connect({ code: room.code, role: 'teacher', cookie: A.cookieHeader() });
+    const r = await t.next(m => m.t === 'roster');
+    expect(r.roster.filter(x => x.seat === 7)).toHaveLength(1);
+    expect(r.roster.find(x => x.seat === 7).online).toBe(true);
+    // 同一台裝置重連(同一個 clientId):直接換掉舊連線,不問
+    const d2b = await connect({ code: room.code }); d2b.send(enc('hello', { clientId: 'dev-2', seat: 7, name: '小芳' }));
+    await d2b.next(m => m.t === 'state');
+    expect(await d2.closed).toBe(4006);
+    const r2 = await t.next(m => m.t === 'roster' && m.roster.some(x => x.seat === 7 && x.online));
+    expect(r2.roster.filter(x => x.seat === 7)).toHaveLength(1);
+    for (const s of [d2b, t]) s.ws.close();
   });
 });

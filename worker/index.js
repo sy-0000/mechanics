@@ -2,6 +2,7 @@
 import { json, errorResponse, fail, checkOrigin } from './lib/http.js';
 import * as auth from './api/auth.js';
 import * as classrooms from './api/classrooms.js';
+import { join } from './api/join.js';
 export { ClassroomLive } from './live.js';
 
 const CODE_RE = /^[A-HJ-KM-NP-Z2-9]{6}$/;
@@ -24,6 +25,7 @@ const ROUTES = [
   ['PUT', '/api/classrooms/:id', classrooms.update],
   ['DELETE', '/api/classrooms/:id', classrooms.remove],
   ['POST', '/api/classrooms/:id/code', classrooms.newCode],
+  ['GET', '/api/join/:id', join],
 ];
 const compiled = ROUTES.map(([m, p, h]) => [m, new RegExp('^' + p.replace(/:id/g, '([A-Za-z0-9_-]{1,40})') + '$'), h]);
 

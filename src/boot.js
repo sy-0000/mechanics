@@ -1,7 +1,7 @@
 // 3D 啟動:建立教室(唯一的 renderer / scene / 燈光),再接上教具整合層與老師同步。
 import * as THREE from 'three';
 import { loadScene } from './scenes/registry.js';
-import { loadClassroomConfig, initialAid } from './app/classroomConfig.js';
+import { loadClassroomConfig, joinClassroom, initialAid } from './app/classroomConfig.js';
 import { pageFor } from './app/boardPages.js';
 import { setupVRButton } from './vrButton.js';
 import { createApp } from './app/app.js';
@@ -9,30 +9,58 @@ import { createSync } from './net/sync.js';
 import { resumeAudio } from './audio/sfx.js';
 import { normalizeView } from './net/protocol.js';
 
-export async function boot({ name = '', code = '', seat = null, clientId, quality, debug = false, aid, view, configPath, cam, enterXR = false, perfLog = false } = {}) {
+export async function boot({ name = '', code = '', seat = null, takeover = false, joined = null, clientId, quality, debug = false, aid, view, configPath, cam, enterXR = false, perfLog = false } = {}) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   document.body.appendChild(renderer.domElement);
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.03, 200);
-  // 教室設定 → 場景模板 → 教具整合層
-  const { config, source, errors, assetBase, worksBase, works } = await loadClassroomConfig({ path: configPath });
+  // 提示小標籤(單機模式、斷線、座號被接手…);不是彈窗,不擋畫面
+  const notice = document.createElement('div');
+  Object.assign(notice.style, { position: 'fixed', left: '50%', top: '10px', transform: 'translateX(-50%)', font: '14px system-ui,sans-serif', color: '#5A4C38', background: 'rgba(254,253,245,0.9)', padding: '4px 12px', borderRadius: '999px', zIndex: 5, display: 'none' });
+  document.body.appendChild(notice);
+  const setNotice = text => { notice.textContent = text ?? ''; notice.style.display = text ? 'block' : 'none'; };
+
+  // 教室設定:教室代碼 → /api/join(起始頁已經抓過就直接用);沒有代碼 → 預設教室(單機模式)
+  if (code && !joined) {
+    const r = await joinClassroom(code);
+    if (r.ok) joined = r.joined; else { console.warn('[join]', r.message); setNotice(`${r.message}(單機模式)`); code = ''; }
+  }
+  const { config, source, errors, assetBase, worksBase, works } = joined ?? await loadClassroomConfig({ path: configPath });
   if (errors.length) console.warn('[config] 教室設定無效,改用預設教室', errors);
+  let configVersion = joined?.classroom.configVersion ?? 0;
   const sceneMod = await loadScene(config.scene);
   const classroom = await sceneMod.createScene({ renderer, scene, camera, options: { quality, debug } });
 
   let sync = null;
   const app = createApp({ renderer, scene, camera, classroom, config, assetBase, worksBase, works, onProgress: () => sync?.sendProgress(app.state.currentId, app.state.stage ?? 0, app.badges()) });
   if (code) {
+    let refreshing = null, lastState = null;
+    // 老師存檔 → configVersion 變大 → 重新抓設定、就地套用(不重新載入,VR 不會被踢出),再套一次目前的上課狀態
+    const refresh = async v => {
+      const r = await joinClassroom(code);
+      if (r.ok) { configVersion = Math.max(v, r.joined.classroom.configVersion); await app.setConfig(r.joined); }
+      refreshing = null;
+      if (lastState) app.applyServerState(lastState);
+    };
     sync = createSync({
-      code, seat, name, clientId,
-      onState: s => app.applyServerState(s),
-      onConnChange: online => { offline.style.display = online ? 'none' : 'block'; },
+      code, seat, name, clientId, takeover,
+      onState: s => {
+        if (s.t === 'state') lastState = s;
+        if (s.t === 'state' && s.configVersion > configVersion) { refreshing ??= refresh(s.configVersion); return; }
+        if (!refreshing) app.applyServerState(s);
+      },
+      onConnChange: online => setNotice(online ? '' : '連線中斷,重新連線中…(可以繼續操作)'),
+      onSeatTaken: async n => {
+        // 很少見:起始頁看是空的,進來時剛好被別人用了。VR 裡沒有網頁對話框,先離開 VR 再問
+        try { await renderer.xr.getSession()?.end(); } catch { /* 沒在 VR */ }
+        if (confirm(`座號 ${n} 正在另一台裝置使用。要在這台接手嗎?(那台會離開教室)`)) sync.takeOver();
+        else { sync.close(); setNotice(`座號 ${n} 已在別的裝置使用,這台是單機模式`); }
+      },
+      onTakenOver: () => setNotice('你的座號已在另一台裝置進入教室,這台已離開(單機模式)'),
+      onKicked: () => setNotice('老師已將這台裝置移出教室(單機模式)'),
+      onEnded: () => setNotice('這間教室已被刪除(單機模式)'),
     });
   }
-  const offline = document.createElement('div');
-  Object.assign(offline.style, { position: 'fixed', left: '50%', top: '10px', transform: 'translateX(-50%)', font: '14px system-ui,sans-serif', color: '#5A4C38', background: 'rgba(254,253,245,0.85)', padding: '4px 12px', borderRadius: '999px', zIndex: 5, display: 'none' });
-  offline.textContent = '單機模式';
-  document.body.appendChild(offline);
 
   // 主迴圈:教室 update → 教具 update → render(WebXR 相容)
   const clock = new THREE.Clock();
@@ -66,6 +94,6 @@ export async function boot({ name = '', code = '', seat = null, clientId, qualit
     }, 5000);
   }
   // 除錯 / 自動化測試掛鉤
-  window.__app = { app, classroom, renderer, scene, camera, THREE, config, configSource: source };
+  window.__app = { app, classroom, renderer, scene, camera, THREE, get config() { return app.config; }, configSource: source, get sync() { return sync; } };
   return { app, classroom, renderer };
 }

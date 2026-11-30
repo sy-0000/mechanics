@@ -52,3 +52,22 @@ export function initialAid(config, requested) {
   if (requested && config.aids.includes(requested)) return requested;
   return config.aids[0] ?? null;
 }
+
+/**
+ * 學生用教室代碼取得設定(GET /api/join/:code,規格 10、12)。
+ * 回傳 { ok, status, message, joined };joined = { config, source:'join', classroom, assetBase, worksBase, works(Map), onlineSeats, errors }。
+ */
+export async function joinClassroom(code, { fetchImpl = globalThis.fetch } = {}) {
+  const c = String(code ?? '').trim().toUpperCase();
+  if (!/^[A-HJ-KM-NP-Z2-9]{6}$/.test(c)) return { ok: false, status: 400, message: '教室代碼是 6 個英文字母或數字' };
+  let res, data;
+  try { res = await fetchImpl(`/api/join/${c}`); data = await res.json(); } catch { return { ok: false, status: 0, message: '連不上伺服器,請檢查網路' }; }
+  if (!res.ok) return { ok: false, status: res.status, message: data?.message ?? (res.status === 404 ? '找不到這個教室代碼' : '暫時無法進入教室') };
+  const v = validateClassroom(data.config, { scenes: SCENE_IDS });
+  if (!v.ok) return { ok: false, status: 422, message: '教室設定有問題,請告訴老師', errors: v.errors };
+  return { ok: true, status: 200, joined: {
+    config: data.config, source: 'join', classroom: data.classroom, errors: [],
+    assetBase: data.assetBase ?? DEFAULT_ASSETS, worksBase: data.worksBase ?? DEFAULT_WORKS,
+    works: catalogMap(data.works), onlineSeats: Array.isArray(data.onlineSeats) ? data.onlineSeats : [],
+  } };
+}

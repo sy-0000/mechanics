@@ -1,4 +1,5 @@
 -- 第三版資料表(規格 v3 第 11 節),外加管理員 session 與限流兩張輔助表。
+-- works.classroom_id 可為 NULL、加 is_default:作品屬於教室,另有全站預設作品(使用者 P6 前的決定;尚未部署,直接改初始 migration)。
 CREATE TABLE teachers (
   id TEXT PRIMARY KEY,               -- tch_xxxxxx
   username TEXT UNIQUE NOT NULL,
@@ -35,7 +36,8 @@ CREATE TABLE classrooms (
 CREATE INDEX classrooms_teacher ON classrooms(teacher_id);
 CREATE TABLE works (
   id TEXT PRIMARY KEY,               -- wrk_xxxxxx
-  classroom_id TEXT NOT NULL REFERENCES classrooms(id),  -- 上傳時的教室(決定誰核准)
+  classroom_id TEXT REFERENCES classrooms(id),  -- 上傳時的教室(決定誰核准、哪間教室能用);NULL = 管理員上傳的預設作品
+  is_default INTEGER NOT NULL DEFAULT 0,         -- 1 = 預設作品(所有教室都能用,不顯示作者)
   seat INTEGER NOT NULL,
   author_name TEXT,
   title TEXT NOT NULL,
@@ -52,6 +54,7 @@ CREATE TABLE works (
 );
 CREATE INDEX works_status ON works(status);
 CREATE INDEX works_classroom ON works(classroom_id);
+CREATE INDEX works_default ON works(is_default);
 CREATE TABLE board_assets (
   id TEXT PRIMARY KEY,               -- brd_xxxxxx
   classroom_id TEXT NOT NULL REFERENCES classrooms(id),

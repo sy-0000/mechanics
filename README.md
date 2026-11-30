@@ -87,6 +87,12 @@ npm run deploy
 
 使用流程:管理員在 `/admin` 產生邀請碼 → 老師在 `/teacher` 用邀請碼註冊、建立教室、拿到 6 碼教室代碼 → 學生開首頁輸入教室代碼與座號。
 
+部署後的壓力測試(20 位學生,用老師帳號量廣播延遲):
+
+```bash
+npm run loadtest -- --url https://<網域> --code <教室代碼> --teacher <帳號>:<密碼>
+```
+
 ## 使用者可以補的資料
 
 - 黑板內容與教具清單:`src/scenes/workshop/default-classroom.json`(格式見 `docs/spec-v3.md` 第 5 節)。開發時可用 `/?skip=1&config=/samples/classroom-sample.json` 載入其他設定檔(放在 `public/` 底下)。範例教室的黑板圖片在 `public/samples/boards/`,用 `node scripts/make-sample-boards.mjs` 重新產生;`CONFIG=/samples/classroom-limits.json node scripts/board-check.mjs` 檢查上限內容的字高。

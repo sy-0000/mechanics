@@ -60,6 +60,10 @@ export class ClassroomLive extends DurableObject {
     if (body?.type === 'config' && Number.isInteger(body.configVersion)) {
       const s = this.getState();
       if (body.configVersion > s.configVersion) { s.configVersion = body.configVersion; s.seq = (s.seq || 0) + 1; this.setState(s); this.broadcast('all', server.state(s)); }
+    } else if (body?.type === 'online') {
+      const seats = new Set();
+      for (const s of this.ctx.getWebSockets('student')) { const a = s.deserializeAttachment() || {}; if (a.clientId && a.seat) seats.add(a.seat); }
+      return Response.json({ seats: [...seats].sort((a, b) => a - b) });
     } else if (body?.type === 'deleted') {
       for (const ws of this.ctx.getWebSockets()) { try { ws.close(4004, 'classroom deleted'); } catch { /* 已斷線 */ } }
       await this.ctx.storage.deleteAll();
@@ -92,7 +96,17 @@ export class ClassroomLive extends DurableObject {
     if (msg.t === 'hello') {
       const clientId = typeof msg.clientId === 'string' ? msg.clientId.slice(0, 32) : '';
       const seat = sanitizeSeat(msg.seat), name = sanitizeName(msg.name || '');
-      if (!clientId || (!seat && !name)) { ws.close(4000, 'bad hello'); return; }
+      if (!clientId || !seat) { ws.close(4000, 'bad hello'); return; }
+      // 同一個座號已有別的連線:同一台裝置(重連)→ 換掉舊連線;別台裝置 → 問要不要接手(規格 9、10)
+      const others = this.ctx.getWebSockets('student').filter(s => s !== ws && (s.deserializeAttachment() || {}).seat === seat && (s.deserializeAttachment() || {}).clientId);
+      const foreign = others.filter(s => s.deserializeAttachment().clientId !== clientId);
+      if (foreign.length && !msg.takeover) { ws.send(server.seatTaken(seat)); return; }
+      for (const s of others) {
+        const f = foreign.includes(s);
+        try { s.serializeAttachment({ ...s.deserializeAttachment(), clientId: null, seat: null }); } catch { /* 已關閉 */ }   // 關閉中的舊連線不再算在名冊
+        try { if (f) s.send(server.takenOver()); s.close(f ? 4005 : 4006, f ? 'taken over' : 'replaced'); } catch { /* 已斷線 */ }
+      }
+      this.sql.exec('DELETE FROM roster WHERE seat = ? AND clientId != ?', seat, clientId);   // 座號 = 身分:舊裝置的紀錄移除
       att.clientId = clientId; att.seat = seat;
       ws.serializeAttachment(att);
       this.sql.exec(`INSERT INTO roster (clientId, seat, name, lastSeen) VALUES (?, ?, ?, ?)
@@ -143,7 +157,9 @@ export class ClassroomLive extends DurableObject {
       seat: r.seat, name: r.name, aid: r.aid, stage: r.stage, badges: JSON.parse(r.badges || '[]'), online: now - r.lastSeen < OFFLINE_MS,
     }));
   }
-  pushRoster() { this.broadcast('teacher', server.roster(this.roster())); }
+  pushRoster() {
+    try { this.broadcast('teacher', server.roster(this.roster())); } catch (e) { console.warn('roster too large', e); }   // 不讓名冊問題中斷學生的訊息處理
+  }
   broadcast(role, data) {
     for (const sock of role === 'all' ? this.ctx.getWebSockets() : this.ctx.getWebSockets(role)) {
       if (role === 'all' || role === 'student') { const a = sock.deserializeAttachment() || {}; if (a.role === 'student' && !a.clientId) continue; }
