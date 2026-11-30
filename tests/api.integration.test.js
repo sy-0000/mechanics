@@ -1,6 +1,7 @@
 // REST API 整合測試(規格 v3 第 12 節)。需要 wrangler dev:`npm run test:integration` 會自動啟動。
 import { describe, it, expect, beforeAll } from 'vitest';
-import { serverUp, client, invites, newTeacher, uid, ADMIN_PASSWORD } from './helpers/server.js';
+import { serverUp, client, invites, newTeacher, uid, ADMIN_PASSWORD, API } from './helpers/server.js';
+import { readFileSync } from 'node:fs';
 
 describe.skipIf(!serverUp)('管理員與邀請碼', () => {
   it('密碼錯誤 401;正確才拿到管理員 session', async () => {
@@ -134,5 +135,28 @@ describe.skipIf(!serverUp)('教室 CRUD', () => {
     for (let i = 0; i < 10; i++) expect((await T.post('/api/classrooms', {})).status).toBe(201);
     const r = await T.post('/api/classrooms', {});
     expect(r.status).toBe(409); expect(r.data.error).toBe('too_many_classrooms');
+  });
+});
+
+describe.skipIf(!serverUp)('黑板圖片上傳(P9)', () => {
+  it('擁有者上傳 WebP → 公開網址;不是 WebP 400;別的老師 404;刪除教室時一起刪', async () => {
+    const A = await newTeacher(), B = await newTeacher();
+    const c = (await A.post('/api/classrooms', {})).data.classroom;
+    const webp = readFileSync(new URL('../public/samples/boards/brd_gearsheet.webp', import.meta.url));
+    const form = buf => { const f = new FormData(); f.set('file', new Blob([buf]), 'x.webp'); return f; };
+    const r = await A.post(`/api/classrooms/${c.id}/board-assets`, form(webp), { raw: true });
+    expect(r.status).toBe(201);
+    expect(r.data.asset).toMatch(/^brd_[a-z0-9]+$/);
+    const img = await fetch(API + r.data.url);
+    expect(img.status).toBe(200); expect(img.headers.get('content-type')).toBe('image/webp');
+    expect((await A.post(`/api/classrooms/${c.id}/board-assets`, form(new TextEncoder().encode('\x89PNG....')), { raw: true })).data.error).toBe('bad_image');
+    expect((await B.post(`/api/classrooms/${c.id}/board-assets`, form(webp), { raw: true })).status).toBe(404);
+    // 黑板頁引用這張圖可以存檔;學生 join 的 assetBase 指到同一個資料夾
+    const cfg = { ...c.config, boardPages: [{ ...c.config.boardPages[0], right: { type: 'image', asset: r.data.asset } }, ...c.config.boardPages.slice(1)] };
+    expect((await A.put(`/api/classrooms/${c.id}`, { config: cfg })).status).toBe(200);
+    const j = (await client().get(`/api/join/${c.code}`)).data;
+    expect(j.assetBase + r.data.asset + '.webp').toBe(r.data.url);
+    await A.del(`/api/classrooms/${c.id}`);
+    expect((await fetch(API + r.data.url)).status).toBe(404);
   });
 });

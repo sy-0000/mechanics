@@ -5,6 +5,7 @@ import * as classrooms from './api/classrooms.js';
 import { join } from './api/join.js';
 import * as works from './api/works.js';
 import * as quiz from './api/quiz.js';
+import { uploadBoardAsset } from './api/boards.js';
 export { ClassroomLive } from './live.js';
 
 const CODE_RE = /^[A-HJ-KM-NP-Z2-9]{6}$/;
@@ -36,6 +37,7 @@ const ROUTES = [
   ['POST', '/api/works/:id/hide', works.hide],
   ['GET', '/api/quiz/:id/export', quiz.exportCsv],
   ['GET', '/api/classrooms/:id/quiz-runs', quiz.listRuns],
+  ['POST', '/api/classrooms/:id/board-assets', uploadBoardAsset],
 ];
 const compiled = ROUTES.map(([m, p, h]) => [m, new RegExp('^' + p.replace(/:id/g, '([A-Za-z0-9_-]{1,40})') + '$'), h]);
 

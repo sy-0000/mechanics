@@ -115,10 +115,11 @@ for (let i = 0; i < 3; i++) { await t.click('#pending .work [data-act=approve]')
 await t.waitForFunction(() => document.querySelector('#pending').hidden, null, { timeout: 20000 });
 step(true, '三件都核准了');
 await t.click('[data-act=cabinet]');
-await t.waitForSelector('#lib .work');
-for (const cb of await t.$$('#lib [data-act=toggle]')) await cb.click();
+await t.waitForSelector('#lib .item');
+const ids = await t.$$eval('#lib .item', els => els.map(e => e.dataset.id));
+for (const [i, wid] of ids.entries()) { await t.click(`#lib .item[data-id="${wid}"]`); await t.click(`.slot[data-where=cab][data-i="${i}"]`); }
 await t.click('#save');
-await t.waitForFunction(() => /已儲存/.test(document.querySelector('#err')?.textContent ?? ''), null, { timeout: 20000 });
+await t.waitForFunction(() => /已儲存/.test(document.querySelector('#status')?.textContent ?? ''), null, { timeout: 20000 });
 step(true, '老師把三件放進作品櫃並儲存');
 await t.screenshot({ path: `${OUT}/p7-teacher-cabinet.png` });
 

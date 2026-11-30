@@ -4,15 +4,15 @@ import { decode, teacher as T, MAX_SERVER_MESSAGE_BYTES } from '../net/protocol.
 const LETTERS = ['A', 'B', 'C', 'D'];
 import { BADGES } from '../teach/missions.js';
 import { api, esc, downloadJson, STYLE } from './common.js';
-import { createWorkLoader } from '../works/loader.js';
-import { createViewer } from '../works/viewer.js';
+import { preview, author } from './worksUi.js';
+import { editClassroom, EDITOR_STYLE } from './editor.js';
 
 const AID_NAMES = { wiper: '雨刷', engine: '引擎', gears: '齒輪', bike: '腳踏車', clock: '時鐘', driver: '電動起子', crusher: '壓罐機(彩蛋)' };
 const MODE_NAMES = { free: '自由探索', follow: '全班跟隨', pause: '暫停(請看老師)' };
 const BADGE = Object.fromEntries(BADGES.map(b => [b.id, b]));
 const VIEW_NAMES = { seat: '回到座位', board: '到黑板前', gallery: '到作品櫃前' };
 
-document.head.appendChild(Object.assign(document.createElement('style'), { textContent: STYLE + `
+document.head.appendChild(Object.assign(document.createElement('style'), { textContent: STYLE + EDITOR_STYLE + `
   .works { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
   .work { border: 2px solid #E3D5B8; border-radius: 12px; padding: 8px; background: #FFFDF2; display: flex; flex-direction: column; gap: 4px; }
   .work.on { border-color: #4E7A5A; background: #F1F7EF; }
@@ -21,19 +21,6 @@ document.head.appendChild(Object.assign(document.createElement('style'), { textC
   .modal .card { width: min(560px, 94vw); }
   .modal canvas { width: 100%; aspect-ratio: 1; border-radius: 10px; touch-action: none; display: block; }
 ` }));
-const loader = createWorkLoader({ worksBase: '/files/works/' });
-/** 3D 預覽視窗(用教室燈光;拖曳旋轉)。 */
-async function preview(w) {
-  const m = document.createElement('div'); m.className = 'modal';
-  m.innerHTML = `<div class="card"><div class="row"><h3>${esc(w.title)}</h3><span class="grow"></span><button id="x">關閉</button></div><canvas></canvas><p class="hint" id="st">載入中…</p></div>`;
-  document.body.appendChild(m);
-  const v = createViewer(m.querySelector('canvas'), { autoRotate: true });
-  const close = () => { v.dispose(); m.remove(); };
-  m.querySelector('#x').onclick = close; m.onclick = e => { if (e.target === m) close(); };
-  try { const o = await loader.instance(w.id, 'full'); v.setObject(o); m.querySelector('#st').textContent = `${w.tris.toLocaleString()} 面 · ${w.bbox.map(x => (x * 100).toFixed(1)).join(' × ')} 公分`; }
-  catch { m.querySelector('#st').textContent = '模型載入失敗'; }
-}
-const author = w => (w.isDefault ? '預設作品' : `${esc(w.classroomTitle ?? '')} ${w.seat} 號 ${esc(w.authorName ?? '')}`);
 const app = document.createElement('main'); document.body.appendChild(app);
 let me = null;
 
@@ -78,6 +65,7 @@ async function home(msg = '') {
       <span class="hint">${esc(me.displayName)}(${esc(me.username)})</span><button id="logout">登出</button></header>
     <div class="row">
       <button class="primary" id="create" ${list.length >= r.data.max ? 'disabled' : ''}>建立教室</button>
+      <button id="library">作品庫</button>
       <label class="button">匯入 classroom.json<input type="file" id="import" accept=".json,application/json" hidden></label>
       <span class="hint">${list.length} / ${r.data.max} 間</span>
     </div>
@@ -90,6 +78,7 @@ async function home(msg = '') {
         <p class="hint">場景:${esc(c.scene)} · 第 ${c.configVersion} 版 · ${new Date(c.updatedAt).toLocaleString('zh-TW')}</p>
         <div class="row">
           <button class="primary" data-act="live">上課</button>
+          <button data-act="edit">編輯</button>
           <button data-act="cabinet">作品櫃</button>
           <button data-act="quiz">測驗結果</button>
           <button data-act="export">匯出</button>
@@ -109,12 +98,14 @@ async function home(msg = '') {
     err(`${x.data.message}${x.data.errors ? ':' + x.data.errors.slice(0, 5).map(e => `${e.path} ${e.msg}`).join(';') : ''}`);
   };
   pendingSection();
+  app.querySelector('#library').onclick = () => worksLibrary();
   for (const card of app.querySelectorAll('.classroom')) {
     const id = card.dataset.id, c = list.find(x => x.id === id);
     card.onclick = async e => {
       const act = e.target.dataset?.act; if (!act) return;
       if (act === 'live') return live(id);
-      if (act === 'cabinet') return cabinetView(id);
+      if (act === 'edit') return editClassroom(app, id, { onBack: m => home(m) });
+      if (act === 'cabinet') return editClassroom(app, id, { onBack: m => home(m), tab: 'cabinet' });
       if (act === 'quiz') return quizResults(id);
       if (act === 'export') { const x = await api('GET', `/api/classrooms/${id}`); if (x.ok) downloadJson(x.data.classroom.config, `classroom-${c.code}.json`); return; }
       if (act === 'code') { if (!confirm(`換掉教室代碼 ${c.code}?舊代碼會立刻失效。`)) return; const x = await api('POST', `/api/classrooms/${id}/code`); x.ok ? home() : err(x.data.message); return; }
@@ -125,10 +116,18 @@ async function home(msg = '') {
 
 // ---------------- 上課控場 ----------------
 async function live(id) {
-  const r = await api('GET', `/api/classrooms/${id}`);
+  const [r, wr] = await Promise.all([api('GET', `/api/classrooms/${id}`), api('GET', '/api/works?status=approved')]);
   if (!r.ok) return home(r.data.message);
   const room = r.data.classroom, cfg = room.config;
-  let state = null, roster = [], ws = null, closedByUs = false, stats = null, note2 = '';
+  const works = new Map((wr.data.works ?? []).map(w => [w.id, w]));
+  let state = null, roster = [], ws = null, closedByUs = false, stats = null, note2 = '', pick = [];
+  const thumb = wid => `<img alt="" src="/files/works/${esc(wid)}/thumb.webp" style="width:44px;height:44px;border-radius:6px;object-fit:cover;vertical-align:middle;background:#EDE7DA">`;
+  /** 名冊:教室設定的名冊(還沒進來的也列出)+ 線上的學生。 */
+  const fullRoster = () => {
+    const m = new Map((cfg.roster ?? []).map(x => [x.seat, { seat: x.seat, name: x.name, online: false, aid: '', badges: [], absent: true }]));
+    roster.forEach((x, i) => m.set(x.seat ?? `x${i}`, { ...m.get(x.seat), ...x, name: m.get(x.seat)?.name || x.name || '', absent: false }));   // 有名冊時名字以名冊為準
+    return [...m.values()].sort((a, b) => (a.seat ?? 99) - (b.seat ?? 99));
+  };
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
   function connect() {
     ws = new WebSocket(`${proto}://${location.host}/ws?code=${encodeURIComponent(room.code)}&role=teacher`);
@@ -152,7 +151,7 @@ async function live(id) {
     const t = s?.table ?? { kind: 'empty' };
     app.innerHTML = `
       <header class="row"><button id="back">‹ 我的教室</button><h1>${esc(cfg.title)}</h1>
-        <span class="code small">${esc(room.code)}</span><span class="grow"></span><span class="hint">在線 ${online} 人</span></header>
+        <span class="code small">${esc(room.code)}</span><span class="grow"></span><span class="hint">在線 ${online}${(cfg.roster ?? []).length ? ` / ${cfg.roster.length}` : ""} 人</span></header>
       ${!s ? `<p class="err">${esc(note || '連線中…')}</p>` : `
       <section class="card"><h3>模式</h3><div class="row">${Object.entries(MODE_NAMES).map(([m, n]) => `<button data-mode="${m}" class="${s.mode === m ? 'active' : ''}">${n}</button>`).join('')}</div>
         <p class="hint">跟隨 / 暫停時,學生的中央桌與站位由老師決定;自由模式學生可以自己選教具和作品。黑板翻頁一律全班同步。</p></section>
@@ -161,7 +160,10 @@ async function live(id) {
       <section class="card"><h3>中央桌</h3>
         <div class="row">${cfg.aids.map(a => `<button data-aid="${a}" class="${t.kind === 'aid' && t.aid === a ? 'active' : ''}">${AID_NAMES[a] ?? a}</button>`).join('')}
           <button data-empty class="${t.kind === 'empty' ? 'active' : ''}">空桌</button></div>
-        ${(cfg.showcase ?? []).length ? `<div class="row">${cfg.showcase.map((g, i) => `<button data-show="${i}" class="${t.kind === 'works' && t.works.join() === g.join() ? 'active' : ''}">展示組 ${i + 1}(${g.length} 件)</button>`).join('')}</div>` : ''}
+        ${(cfg.showcase ?? []).length ? `<h3 style="margin-top:10px">展示組</h3><div class="row">${cfg.showcase.map((g, i) => `<button data-show="${i}" class="${t.kind === 'works' && t.works.join() === g.join() ? 'active' : ''}" title="${esc(g.map(w => works.get(w)?.title ?? w).join('、'))}">展示組 ${i + 1} ${g.map(thumb).join('')}</button>`).join('')}</div>` : ''}
+        ${(cfg.cabinet ?? []).length ? `<h3 style="margin-top:10px">從作品櫃選(最多 4 件)</h3><div class="row">${cfg.cabinet.map(w => `<button class="small ${pick.includes(w) ? 'active' : ''}" data-pick="${esc(w)}">${thumb(w)} ${esc(works.get(w)?.title ?? '')}</button>`).join('')}
+          <button class="primary" data-putworks ${pick.length ? '' : 'disabled'}>放上中央桌(${pick.length})</button></div>` : ''}
+        ${t.kind === 'works' ? `<p class="hint">中央桌:${t.works.map(w => esc(works.get(w)?.title ?? w)).join('、')}</p>` : ''}
         <p class="hint">中央桌的變更在「跟隨 / 暫停」模式時套用到學生。</p></section>
       ${quizPanel(s)}
       <section class="card"><h3>黑板</h3><div class="row">
@@ -172,9 +174,9 @@ async function live(id) {
         <span class="hint">設定第 ${s.configVersion} 版</span></section>
       <section class="card"><h3>名冊</h3>
         <table><thead><tr><th>座號</th><th>名字</th><th>狀態</th><th>教具</th><th>徽章</th><th></th></tr></thead><tbody>
-        ${roster.map(x => `<tr><td>${x.seat ?? '—'}</td><td>${esc(x.name)}</td><td><span class="dot ${x.online ? 'on' : 'off'}"></span>${x.online ? '上線' : '離線'}</td>
+        ${fullRoster().map(x => `<tr><td>${x.seat ?? '—'}</td><td>${esc(x.name)}</td><td><span class="dot ${x.online ? 'on' : 'off'}"></span>${x.online ? '上線' : x.absent ? '還沒進來' : '離線'}</td>
           <td>${AID_NAMES[x.aid] ?? ''}</td><td>${x.badges.map(b => `<span class="coin" title="${esc(BADGE[b]?.name ?? b)}">${esc(BADGE[b]?.icon ?? '★')}</span>`).join('')}</td>
-          <td>${x.seat ? `<button class="small" data-kick="${x.seat}">移出</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="6" class="hint">還沒有學生進來。學生在起始頁輸入教室代碼 ' + esc(room.code) + '。</td></tr>'}
+          <td>${x.seat && !x.absent ? `<button class="small" data-kick="${x.seat}">移出</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="6" class="hint">還沒有學生進來。學生在起始頁輸入教室代碼 ' + esc(room.code) + '。</td></tr>'}
         </tbody></table></section>`}`;
     app.querySelector('#back').onclick = () => { closedByUs = true; clearInterval(ping); ws?.close(); home(); };
     if (!s) return;
@@ -182,6 +184,8 @@ async function live(id) {
     app.querySelectorAll('[data-view]').forEach(b => (b.onclick = () => cmd({ viewpoint: b.dataset.view })));
     app.querySelectorAll('[data-aid]').forEach(b => (b.onclick = () => cmd({ table: { kind: 'aid', aid: b.dataset.aid, stage: 0 } })));
     app.querySelectorAll('[data-show]').forEach(b => (b.onclick = () => cmd({ table: { kind: 'works', works: cfg.showcase[Number(b.dataset.show)] } })));
+    app.querySelectorAll('[data-pick]').forEach(b => (b.onclick = () => { const w = b.dataset.pick; pick = pick.includes(w) ? pick.filter(x => x !== w) : [...pick, w].slice(-4); render(); }));
+    app.querySelector('[data-putworks]')?.addEventListener('click', () => { cmd({ table: { kind: 'works', works: pick } }); pick = []; });
     app.querySelector('[data-empty]').onclick = () => cmd({ table: { kind: 'empty' } });
     app.querySelectorAll('[data-page]').forEach(b => (b.onclick = () => cmd({ boardPage: b.dataset.page || null })));
     app.querySelectorAll('[data-kick]').forEach(b => (b.onclick = () => { if (confirm(`把 ${b.dataset.kick} 號移出教室?`)) ws.send(T.kick(Number(b.dataset.kick))); }));
@@ -259,43 +263,20 @@ async function pendingSection() {
   };
 }
 
-// ---------------- 作品櫃(P9 改成背包式編輯器;先用勾選)----------------
-async function cabinetView(id, msg = '') {
-  const [cr, wr] = await Promise.all([api('GET', `/api/classrooms/${id}`), api('GET', '/api/works?status=approved')]);
-  if (!cr.ok) return home(cr.data.message);
-  const room = cr.data.classroom, cfg = room.config, works = wr.data.works ?? [];
-  const on = new Set(cfg.cabinet ?? []);
+// ---------------- 作品庫(自己所有教室已核准的作品:3D 預覽、下架)----------------
+async function worksLibrary(msg = '') {
+  const wr = await api('GET', '/api/works?status=approved');
+  const works = (wr.data.works ?? []).filter(w => !w.isDefault);
   app.innerHTML = `
-    <header class="row"><button id="back">‹ 我的教室</button><h1>作品櫃:${esc(cfg.title)}</h1><span class="grow"></span><span class="hint" id="count"></span></header>
-    <p class="hint">勾選要放在作品櫃的作品(最多 12 件,依勾選順序由上層排到下層)。可以選你所有教室已核准的作品和預設作品。沒有選作品時,櫃子顯示 9 件裝飾作品。</p>
-    <div class="row"><button class="primary" id="save">儲存</button><span class="err" id="err">${esc(msg)}</span></div>
-    <div class="works" id="lib">${works.map(w => `
-      <div class="work ${on.has(w.id) ? 'on' : ''}" data-id="${esc(w.id)}"><img alt="" src="/files/works/${esc(w.id)}/thumb.webp" data-act="view" title="3D 預覽">
-        <b>${esc(w.title)}</b><span class="hint">${author(w)}</span>
-        <div class="row"><label class="inline"><input type="checkbox" data-act="toggle" ${on.has(w.id) ? 'checked' : ''}> 放在櫃子</label>
-        ${w.isDefault ? '' : '<button class="small danger" data-act="hide">下架</button>'}</div></div>`).join('') || '<p class="hint">還沒有已核准的作品。學生在 /upload 上傳,你在「我的教室」核准之後就會出現在這裡。</p>'}</div>`;
-  const order = [...(cfg.cabinet ?? [])];
-  const count = () => (app.querySelector('#count').textContent = `${order.length} / 12 件`);
-  count();
+    <header class="row"><button id="back">‹ 我的教室</button><h1>作品庫</h1><span class="grow"></span><span class="hint">${works.length} 件已核准</span></header>
+    <p class="hint">你所有教室已核准的學生作品。要放進作品櫃或展示組,請到教室的「作品櫃」。下架後作品會從你所有教室拿掉,學生看不到(檔案保留)。</p><p class="err">${esc(msg)}</p>
+    <div class="works" id="lib">${works.map(w => `<div class="work" data-id="${esc(w.id)}"><img alt="" src="/files/works/${esc(w.id)}/thumb.webp" data-act="view" title="3D 預覽">
+      <b>${esc(w.title)}</b><span class="hint">${author(w)}</span><div class="row"><button class="small danger" data-act="hide">下架</button></div></div>`).join('') || '<p class="hint">還沒有已核准的作品。</p>'}</div>`;
   app.querySelector('#back').onclick = () => home();
   app.querySelector('#lib').onclick = async e => {
     const card = e.target.closest('.work'), act = e.target.dataset.act; if (!card || !act) return;
     const w = works.find(x => x.id === card.dataset.id);
     if (act === 'view') return preview(w);
-    if (act === 'toggle') {
-      if (e.target.checked) { if (order.length >= 12) { e.target.checked = false; app.querySelector('#err').textContent = '作品櫃最多 12 件'; return; } order.push(w.id); }
-      else order.splice(order.indexOf(w.id), 1);
-      card.classList.toggle('on', e.target.checked); count();
-    }
-    if (act === 'hide') {
-      if (!confirm(`下架「${w.title}」?它會從你所有教室的作品櫃拿掉,學生也看不到(檔案保留)。`)) return;
-      await api('POST', `/api/works/${w.id}/hide`); cabinetView(id, '已下架');
-    }
-  };
-  app.querySelector('#save').onclick = async () => {
-    const showcase = (cfg.showcase ?? []).map(g => g.filter(x => works.some(w => w.id === x))).filter(g => g.length);
-    const x = await api('PUT', `/api/classrooms/${id}`, { config: { ...cfg, cabinet: order, showcase }, version: room.configVersion });
-    if (x.ok) return cabinetView(id, '已儲存,上課中的學生會自動更新');
-    app.querySelector('#err').textContent = x.data.message ?? '儲存失敗';
+    if (act === 'hide') { if (!confirm(`下架「${w.title}」?它會從你所有教室的作品櫃拿掉。`)) return; await api('POST', `/api/works/${w.id}/hide`); worksLibrary('已下架'); }
   };
 }

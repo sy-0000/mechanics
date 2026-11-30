@@ -20,7 +20,7 @@ export function scoreRun({ questions, answers, names = {}, roster = [] }) {
   for (const a of answers) { const i = qi.get(a.question_id); if (i === undefined) continue; const x = row(a.seat); x.answers[i] = a.choice; x.correct[i] = a.choice === questions[i].answer; }
   for (const x of bySeat.values()) {
     x.score = x.correct.filter(Boolean).length;
-    x.name = names[x.seat] ?? roster.find(r => r.seat === x.seat)?.name ?? '';
+    x.name = roster.find(r => r.seat === x.seat)?.name || names[x.seat] || '';   // 名冊有名字就以名冊為準,沒有才用學生自己填的
   }
   return { questions, seats: [...bySeat.values()].sort((a, b) => a.seat - b.seat) };
 }

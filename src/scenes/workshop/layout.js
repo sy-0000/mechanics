@@ -18,6 +18,12 @@ export const BOARD = {
   center: [0, 1.65, -3.76], w: 4.0, h: 1.2,
   zones: { left: { x0: -2.0, w: 1.0 }, center: { x0: -1.0, w: 1.8 }, right: { x0: 0.8, w: 1.2 } },
 };
+/** 黑板三區的字級(公尺):3D 黑板與老師頁的黑板預覽共用。 */
+export const BOARD_STYLE = {
+  left: { pad: 0.06, title: 0.075, line: 0.058, gap: 0.03, wrap: true },
+  center: { pad: 0.07, title: 0.095, line: 0.08, gap: 0.04, wrap: false },
+  right: { pad: 0.06, title: 0.075, line: 0.065, gap: 0.035, wrap: false },
+};
 export const CLOCK = { center: [0, 2.6, -3.77], r: 0.16 };
 export const TEACHER_DESK = { center: [0, 0, -2.9], w: 1.2, d: 0.6, h: 1.0 };
 

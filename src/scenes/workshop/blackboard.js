@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BOARD } from './layout.js';
+import { BOARD, BOARD_STYLE as ZONE_STYLE } from './layout.js';
 import { C } from '../../materials/palette.js';
 import { std } from '../../materials/standard.js';
 import { woodMat } from '../../materials/wood.js';
@@ -8,11 +8,6 @@ import { rbox, cyl, mk, group } from './util/geo.js';
 import { ChalkZone, loadChalkFont } from './chalkWriter.js';
 
 // 黑板(深炭灰,非綠色)+ 木框 + 粉筆槽(粉筆、板擦)+ 三個書寫分區。
-const ZONE_STYLE = {
-  left: { pad: 0.06, title: 0.075, line: 0.058, gap: 0.03, wrap: true },
-  center: { pad: 0.07, title: 0.095, line: 0.08, gap: 0.04, wrap: false },
-  right: { pad: 0.06, title: 0.075, line: 0.065, gap: 0.035, wrap: false },
-};
 
 function slateTexture() {
   const c = makeCanvas(1024, 320), g = c.getContext('2d'), r = rng(77);
