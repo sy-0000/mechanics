@@ -89,12 +89,13 @@ export async function update(req, env, id, ctx) {
 /**
  * 把作品從這位老師所有教室的設定(櫃子、展示組)中拿掉,版本 + 1 並通知上課中的教室。
  * 作品被刪除、退回、下架時呼叫(規格 8.6:從教室設定中移除)。teacherId = null → 所有教室(預設作品被刪除時)。
+ * exceptTeacher:除了這位老師以外的所有教室(預設作品被取消預設時,上傳教室的老師還能繼續用)。
  */
-export async function removeWorksFromConfigs(env, ctx, workIds, teacherId = null) {
+export async function removeWorksFromConfigs(env, ctx, workIds, teacherId = null, { exceptTeacher = null } = {}) {
   if (!workIds.length) return 0;
   const drop = new Set(workIds);
   const { results } = teacherId ? await env.DB.prepare('SELECT id, config, config_version FROM classrooms WHERE teacher_id = ?').bind(teacherId).all()
-    : await env.DB.prepare('SELECT id, config, config_version FROM classrooms').all();
+    : await env.DB.prepare('SELECT id, config, config_version FROM classrooms WHERE teacher_id != ?').bind(exceptTeacher ?? '').all();
   let n = 0;
   for (const r of results) {
     const cfg = JSON.parse(r.config);

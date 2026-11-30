@@ -92,10 +92,13 @@ export async function me(req, env) {
 }
 
 // ---------- 管理員 ----------
-export async function requireAdmin(req, env) {
+/** 有沒有有效的管理員 session(不丟錯;/files 用)。 */
+export async function isAdmin(req, env) {
   const t = parseCookies(req).asid;
-  const row = t ? await env.DB.prepare('SELECT 1 FROM admin_sessions WHERE token_hash = ? AND expires_at > ?').bind(await sha256(t), Date.now()).first() : null;
-  if (!row) fail(401, 'admin_required', '請先以管理員登入');
+  return !!(t && await env.DB.prepare('SELECT 1 FROM admin_sessions WHERE token_hash = ? AND expires_at > ?').bind(await sha256(t), Date.now()).first());
+}
+export async function requireAdmin(req, env) {
+  if (!(await isAdmin(req, env))) fail(401, 'admin_required', '請先以管理員登入');
 }
 
 export async function adminLogin(req, env) {

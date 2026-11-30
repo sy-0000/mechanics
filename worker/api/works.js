@@ -6,7 +6,7 @@ import { sanitizeName, sanitizeSeat } from '../../src/net/protocol.js';
 import { newId } from '../lib/crypto.js';
 import { json, fail, readJson, clientIp } from '../lib/http.js';
 import { checkRate, hitRate } from '../lib/rate.js';
-import { requireTeacher, currentTeacher } from './auth.js';
+import { requireTeacher, currentTeacher, isAdmin } from './auth.js';
 import { removeWorksFromConfigs } from './classrooms.js';
 
 const CODE_RE = /^[A-HJ-KM-NP-Z2-9]{6}$/;
@@ -39,6 +39,31 @@ async function fileBytes(form, key, max) {
   return f.arrayBuffer();
 }
 
+/** 讀 multipart 的 title / bbox / full / lod / thumb,伺服器端再檢查一次(規格 8.3):大小、GLB 標頭、三角面(由 accessor 計算)、外部 URI、擴充。管理員上傳預設作品也用。 */
+export async function checkWorkForm(form) {
+  const title = cleanTitle(form.get('title'));
+  if (!title) fail(400, 'bad_title', '請填作品名稱(1–16 字)');
+  let bbox;
+  try { bbox = JSON.parse(String(form.get('bbox') ?? '')); } catch { bbox = null; }
+  if (!Array.isArray(bbox) || bbox.length !== 3 || !bbox.every(v => typeof v === 'number' && isFinite(v) && v > 0 && v <= L.bboxMax)) fail(400, 'bad_bbox', '模型尺寸資料錯誤');
+
+  const [full, lod, thumb] = [await fileBytes(form, 'full', L.fullBytes), await fileBytes(form, 'lod', L.lodBytes), await fileBytes(form, 'thumb', L.thumbBytes)];
+  const fi = inspectGlb(full, { maxBytes: L.fullBytes });
+  if (!fi.ok) fail(400, 'bad_model', `精細版:${fi.error}`);
+  if (fi.tris > L.tris) fail(400, 'too_many_tris', `三角面太多(${fi.tris} 面,上限 ${L.tris})`);
+  if (fi.drawCalls > L.drawCalls) fail(400, 'too_many_parts', `材質太多(${fi.drawCalls} 個,上限 ${L.drawCalls})`);
+  const li = inspectGlb(lod, { maxBytes: L.lodBytes });
+  if (!li.ok) fail(400, 'bad_model', `簡化版:${li.error}`);
+  if (li.tris > L.lodTris || li.drawCalls > L.lodDrawCalls) fail(400, 'bad_lod', '簡化版超過限制');
+  if (!isWebp(thumb)) fail(400, 'bad_thumb', '縮圖必須是 WebP');
+
+  return { title, bbox, full, lod, thumb, fi };
+}
+
+export const putWorkFiles = (env, id, { full, lod, thumb }) => Promise.all([['full.glb', full], ['lod.glb', lod], ['thumb.webp', thumb]].map(([f, data]) =>
+  env.FILES.put(`works/${id}/${f}`, data, { httpMetadata: { contentType: WORK_TYPES[f] } })));
+export const workKeys = id => Object.values(WORK_FILES).map(f => `works/${id}/${f}`);
+
 /** POST /api/works(multipart:code, seat, name, title, bbox, full, lod, thumb)。 */
 export async function upload(req, env) {
   if (Number(req.headers.get('Content-Length') ?? 0) > L.fullBytes + L.lodBytes + L.thumbBytes + 64 * 1024) fail(413, 'too_large', '檔案太大');
@@ -51,29 +76,12 @@ export async function upload(req, env) {
   const room = await classroomByCode(env, code);
   if (!room) fail(404, 'not_found', '找不到這個教室代碼');
   const { seat, name } = seatAndName(room, form.get('seat'), form.get('name'));
-  const title = cleanTitle(form.get('title'));
-  if (!title) fail(400, 'bad_title', '請填作品名稱(1–16 字)');
-  let bbox;
-  try { bbox = JSON.parse(String(form.get('bbox') ?? '')); } catch { bbox = null; }
-  if (!Array.isArray(bbox) || bbox.length !== 3 || !bbox.every(v => typeof v === 'number' && isFinite(v) && v > 0 && v <= L.bboxMax)) fail(400, 'bad_bbox', '模型尺寸資料錯誤');
-
   const { n } = await env.DB.prepare(`SELECT COUNT(*) AS n FROM works WHERE classroom_id = ? AND seat = ? AND status IN ('pending', 'approved')`).bind(room.id, seat).first();
   if (n >= L.perStudent) fail(409, 'too_many_works', `每人在這間教室最多 ${L.perStudent} 件作品(等待核准的也算)`);
 
-  // 伺服器端再檢查一次(規格 8.3):大小、GLB 標頭、三角面(由 accessor 計算)、外部 URI、擴充
-  const [full, lod, thumb] = [await fileBytes(form, 'full', L.fullBytes), await fileBytes(form, 'lod', L.lodBytes), await fileBytes(form, 'thumb', L.thumbBytes)];
-  const fi = inspectGlb(full, { maxBytes: L.fullBytes });
-  if (!fi.ok) fail(400, 'bad_model', `精細版:${fi.error}`);
-  if (fi.tris > L.tris) fail(400, 'too_many_tris', `三角面太多(${fi.tris} 面,上限 ${L.tris})`);
-  if (fi.drawCalls > L.drawCalls) fail(400, 'too_many_parts', `材質太多(${fi.drawCalls} 個,上限 ${L.drawCalls})`);
-  const li = inspectGlb(lod, { maxBytes: L.lodBytes });
-  if (!li.ok) fail(400, 'bad_model', `簡化版:${li.error}`);
-  if (li.tris > L.lodTris || li.drawCalls > L.lodDrawCalls) fail(400, 'bad_lod', '簡化版超過限制');
-  if (!isWebp(thumb)) fail(400, 'bad_thumb', '縮圖必須是 WebP');
-
+  const { title, bbox, full, lod, thumb, fi } = await checkWorkForm(form);
   const id = newId('wrk'), now = Date.now();
-  await Promise.all([['full.glb', full], ['lod.glb', lod], ['thumb.webp', thumb]].map(([f, data]) =>
-    env.FILES.put(`works/${id}/${f}`, data, { httpMetadata: { contentType: WORK_TYPES[f] } })));
+  await putWorkFiles(env, id, { full, lod, thumb });
   await env.DB.prepare(`INSERT INTO works (id, classroom_id, is_default, seat, author_name, title, status, tris, bytes_full, bytes_lod, bbox, created_at, expires_at)
     VALUES (?, ?, 0, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?)`).bind(id, room.id, seat, name, title, fi.tris, full.byteLength, lod.byteLength, JSON.stringify(bbox), now, now + YEAR).run();
   return json({ work: { id, title, seat, status: 'pending', tris: fi.tris, createdAt: now } }, 201);
@@ -147,7 +155,7 @@ export async function hide(req, env, id, ctx) {
 /**
  * GET /files/works/:id/:file(規格 12、16):
  *   已核准(含預設作品)→ 任何人,長快取(作品 id 不會重複使用,檔案不會變);
- *   其他狀態 → 只有上傳教室的老師(session)或上傳者(?code=…&seat=…)能看,不快取。
+ *   其他狀態 → 只有上傳教室的老師(session)、上傳者(?code=…&seat=…)或管理員能看,不快取。
  */
 export async function serveWork(req, env, id, file) {
   if (!WORK_RE.test(id) || !Object.values(WORK_FILES).includes(file)) return new Response('not found', { status: 404 });
@@ -159,7 +167,7 @@ export async function serveWork(req, env, id, file) {
     const t = await currentTeacher(req, env);
     const isTeacher = t && t.id === w.teacher_id;
     const isUploader = w.code && String(url.searchParams.get('code') ?? '').toUpperCase() === w.code && Number(url.searchParams.get('seat')) === w.seat;
-    if (!isTeacher && !isUploader) return new Response('not found', { status: 404 });
+    if (!isTeacher && !isUploader && !(await isAdmin(req, env))) return new Response('not found', { status: 404 });
     cache = 'private, no-store';
   }
   const obj = await env.FILES.get(`works/${id}/${file}`);

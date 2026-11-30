@@ -15,7 +15,7 @@ let dev = null;
 try {
   if (!process.env.SKIP_BUILD) run('npx vite build --logLevel warn');
   run(`npx wrangler d1 migrations apply DB --local --persist-to ${state}`);
-  dev = spawn('npx', ['wrangler', 'dev', '--port', PORT, '--persist-to', state, '--var', `ADMIN_PASSWORD:${ADMIN_PASSWORD}`], { env, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+  dev = spawn('npx', ['wrangler', 'dev', '--port', PORT, '--persist-to', state, '--var', `ADMIN_PASSWORD:${ADMIN_PASSWORD}`, '--var', 'ASSET_GRACE_MS:3000'], { env, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
   let log = '';
   dev.stdout.on('data', d => (log += d)); dev.stderr.on('data', d => (log += d));
   const t0 = Date.now();
@@ -24,7 +24,7 @@ try {
     await new Promise(r => setTimeout(r, 300));
   }
   const code = await new Promise(res => {
-    const t = spawn('npx', ['vitest', 'run', 'tests/api.integration.test.js', 'tests/live.integration.test.js', 'tests/works.integration.test.js', 'tests/quiz.integration.test.js'], { stdio: 'inherit', env: { ...env, API_URL: `http://localhost:${PORT}`, ADMIN_PASSWORD } });
+    const t = spawn('npx', ['vitest', 'run', 'tests/api.integration.test.js', 'tests/live.integration.test.js', 'tests/works.integration.test.js', 'tests/quiz.integration.test.js', 'tests/admin.integration.test.js'], { stdio: 'inherit', env: { ...env, API_URL: `http://localhost:${PORT}`, ADMIN_PASSWORD } });
     t.on('exit', res);
   });
   process.exitCode = code;

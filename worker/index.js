@@ -6,6 +6,7 @@ import { join } from './api/join.js';
 import * as works from './api/works.js';
 import * as quiz from './api/quiz.js';
 import { uploadBoardAsset } from './api/boards.js';
+import * as admin from './api/admin.js';
 export { ClassroomLive } from './live.js';
 
 const CODE_RE = /^[A-HJ-KM-NP-Z2-9]{6}$/;
@@ -18,6 +19,12 @@ const ROUTES = [
   ['POST', '/api/admin/invites', auth.createInvites],
   ['GET', '/api/admin/teachers', auth.listTeachers],
   ['POST', '/api/admin/teachers/:id/disabled', auth.setTeacherDisabled],
+  ['GET', '/api/admin/works', admin.listWorks],
+  ['POST', '/api/admin/works', admin.uploadDefault],
+  ['POST', '/api/admin/works/review', admin.review],
+  ['POST', '/api/admin/works/:id/default', admin.setDefault],
+  ['GET', '/api/admin/usage', admin.usage],
+  ['POST', '/api/admin/cleanup', admin.cleanup],
   ['POST', '/api/teachers/register', auth.register],
   ['POST', '/api/auth/login', auth.login],
   ['POST', '/api/auth/logout', auth.logout],
