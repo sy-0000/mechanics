@@ -59,7 +59,7 @@ npm scripts(維持):`dev`、`test`、`build`、`preview:worker`、`loadtest`、`
 /docs/                       spec-v3.md、progress.md、decisions.md、screenshots/
 ```
 
-P1 之前,場景程式仍在 `src/scene/classroom/`;搬移方式見規格第 4 節。
+場景程式在 `src/scenes/workshop/`(P1 起;原本的 `createClassroom` 在 `classroom.js`,`index.js` 只暴露 `manifest` 與 `createScene`)。
 
 ---
 

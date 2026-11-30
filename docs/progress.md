@@ -7,7 +7,7 @@
 | 階段 | 內容 | 狀態 |
 | --- | --- | --- |
 | P0 清理 | 移除進階數學與即時數值;`boardContent.js` → `default-classroom.json`;`classroomSchema.js` | ✅ |
-| P1 場景模板化 | `src/scenes/workshop/`、registry、app 讀教室設定 | ⬜ |
+| P1 場景模板化 | `src/scenes/workshop/`、registry、app 讀教室設定 | ✅ |
 | P2 黑板新版 | 左塊主題版式、中右文字 / 圖片、多頁 | ⬜ |
 | P3 射線與選單 | 手把 / 手勢射線、選單新項目、`gallery` 站位 | ⬜ |
 | P4 中央桌與作品顯示 | 1–4 件排列、名牌、轉盤、作品櫃 12 位、GLB 載入 | ⬜ |
@@ -18,7 +18,7 @@
 | P9 老師頁 | 背包式作品選擇、黑板預覽、控場整合 | ⬜ |
 | P10 管理頁 | 學期審查、用量統計 | ⬜ |
 
-**下一步:P1 場景模板化**(等使用者確認 P0 後開始)。
+**下一步:P2 黑板新版**(等使用者確認 P1 後開始)。
 
 ### P0 清理
 
@@ -29,6 +29,16 @@
 - [x] `boardContent.js` → `src/scenes/workshop/default-classroom.json`(七頁,頁 id = 教具 id;右區 null),已刪除 `boardContent.js`。app 依教具載入對應頁:左塊換成這頁主題,中區寫說明。
 - [x] `src/net/classroomSchema.js`(第 5.1 節規則)+ `tests/classroomSchema.test.js`(19 項)。
 - [x] 驗證:`npm test` 75 項通過(Durable Object 整合測試 9 項需要 `wrangler dev`,照舊略過);`npm run build` 成功;`scripts/board-check.mjs` 七頁左塊與中區全部合格(最小字高 5.0 cm);瀏覽器實測七個教具載入、`values()` / `snapshot()` 正常、時鐘任務可完成;截圖 `docs/screenshots/v3/p0-*.jpg`(DPR 2,JPEG 85%:PNG 每張 3.3 MB 太大)。
+
+### P1 場景模板化
+
+- [x] `src/scene/classroom/` → `src/scenes/workshop/`(原 `index.js` 改名 `classroom.js`);新的 `index.js` 暴露 `manifest`、`createScene()`(加上 `anchors.table / board / cabinet`)。
+- [x] `src/scenes/workshop/manifest.js`(純資料)、`src/scenes/registry.js`(最多 5 個,動態載入)。
+- [x] `src/app/classroomConfig.js`:預設教室或開發用 `?config=/路徑.json`,驗證不過退回預設;`boot.js` 依設定的 `scene` 載入場景。
+- [x] app 讀教室設定:選單 = `aids`(照順序)、只能載入清單中的教具、黑板翻頁 `showPage()`(教具有同 id 的頁就翻過去,否則保留)。
+- [x] 範例設定 `public/samples/classroom-sample.json`(3 個教具、自訂頁、右區文字)。
+- [x] 驗證:`npm test` 83 項通過(新增 `tests/scenes.test.js` 8 項:registry 與 schema 場景清單一致、設定載入 / 退回 / 路徑限制、初始教具);`npm run build`、`npm run palette`、`board-check.mjs` 通過。
+- [x] 截圖比對:預設設定下 draw calls / 三角面與 P0 完全相同(工作桌 680 / 1,393,093;黑板 394 / 883,574),畫面 RMSE 0.5%(雨刷)、1.1%(齒輪黑板),差異來自微塵與動畫時間。範例設定:選單只剩齒輪、時鐘、雨刷,黑板顯示範例頁(`p1-sample-menu.jpg`、`p1-sample-board.jpg`)。
 
 ---
 

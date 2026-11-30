@@ -8,7 +8,6 @@ import { sfx, motorStop, applyAudioState } from '../audio/sfx.js';
 import DEFAULT_CLASSROOM from '../scenes/workshop/default-classroom.json';
 import { leftContent, zoneContent, pageFor } from './boardPages.js';
 import { MISSIONS, createMissionTracker } from '../teach/missions.js';
-import { ALL_AIDS } from '../net/protocol.js';
 
 export const AIDS = {
   wiper: { name: '雨刷', icon: '刷', load: () => import('../aids/wiper.js') },
@@ -44,14 +43,17 @@ export function createApp({ renderer, scene, camera, classroom, onProgress, conf
   };
 
   // ---------------- 選單 ----------------
-  classroom.menu.setItems(ALL_AIDS.map(id => ({ id, name: AIDS[id].name, icon: AIDS[id].icon })));
+  // 選單 = 教室設定的教具清單(順序照設定)
+  const aidList = config.aids.filter(id => AIDS[id]);
+  classroom.menu.setItems(aidList.map(id => ({ id, name: AIDS[id].name, icon: AIDS[id].icon })));
   classroom.menu.onSelect(id => {
     if (G.mode !== 'free') { sfx.limit(); return; }  // 跟隨 / 暫停模式由老師決定教具
     select(id);
   });
 
   // ---------------- 彩蛋入口:教室桌邊的肘節夾鉗與鐵罐 ----------------
-  const eggTargets = [classroom.anchors.toggleEgg, ...classroom.anchors.cans].filter(Boolean);
+  // 教室設定沒有壓罐機時,夾鉗與鐵罐不當入口
+  const eggTargets = aidList.includes('crusher') ? [classroom.anchors.toggleEgg, ...classroom.anchors.cans].filter(Boolean) : [];
   for (const t of eggTargets) {
     t.traverse(o => { if (o.isMesh) o.userData.touchable = { onTouch: () => { if (G.mode === 'free' && G.currentId !== 'crusher') select('crusher'); } }; });
   }
@@ -94,14 +96,13 @@ export function createApp({ renderer, scene, camera, classroom, onProgress, conf
   const shadow = contactShadow(0.7, 0.55);
   anchor.add(shadow);
   async function select(id, { stage } = {}) {
-    if (!AIDS[id] || G.busy) return;
+    if (!aidList.includes(id) || G.busy) return;
     if (G.currentId === id && G.current) { if (stage !== undefined) setStage(stage); return; }
     G.busy = true;
     try {
       const prev = G.currentId;
       unload();
       G.prevId = prev;
-      classroom.board.clearZones(['center', 'right']);
       const mod = await AIDS[id].load();
       const aid = await mod.createAid(ctx);
       aid.root.name = `aid:${id}`;
@@ -110,16 +111,8 @@ export function createApp({ renderer, scene, camera, classroom, onProgress, conf
       G.current = aid; G.currentId = id;
       missions.resetMemory(id);
       setStage(stage ?? aid.defaultStage ?? 0);
-      // 擦完中右區後寫入這個教具的黑板頁(clearZones 的擦拭約 0.32 秒);左塊換成這頁的主題
-      setTimeout(() => {
-        if (G.currentId !== id) return;
-        const page = pageFor(config, id);
-        if (!page) return;
-        if (page.id !== G.leftPage) { G.leftPage = page.id; classroom.board.setZone('left', leftContent(page.left)); }
-        const center = zoneContent(page.center), right = zoneContent(page.right);
-        if (center) classroom.board.setZone('center', center);
-        if (right) classroom.board.setZone('right', right);
-      }, 350);
+      // 有同 id 的黑板頁就翻到那一頁;沒有就保留目前這頁
+      if (pageFor(config, id)) showPage(id);
       // 彩蛋:教室桌邊的三個空鐵罐「搬」到壓罐機上
       classroom.anchors.cans?.forEach(c => (c.visible = id !== 'crusher'));
       ctx.refreshInteract();
@@ -146,6 +139,19 @@ export function createApp({ renderer, scene, camera, classroom, onProgress, conf
     restoreShadowCasting();
   }
   function setStage(i) { G.stage = i; G.current?.setStage?.(i); }
+
+  // ---------------- 黑板頁 ----------------
+  /** 翻到某一頁:三區各自擦掉再寫(左塊主題、中右區文字;null 或圖片先留白)。回傳是否有這頁。 */
+  function showPage(pageId) {
+    const page = config.boardPages.find(p => p.id === pageId);
+    if (!page) return false;
+    if (G.pageId === pageId) return true;
+    G.pageId = pageId;
+    const b = classroom.board;
+    b.setZone('left', leftContent(page.left));
+    for (const z of ['center', 'right']) { const c = zoneContent(page[z]); if (c) b.setZone(z, c); else b.clearZones([z]); }
+    return true;
+  }
 
   // ---------------- 任務完成 ----------------
   const stamps = [];
@@ -223,7 +229,7 @@ export function createApp({ renderer, scene, camera, classroom, onProgress, conf
   }
 
   return {
-    select, unload: () => { unload(); classroom.board.clearZones(['center', 'right']); }, setStage, update, applyServerState, interact, input, kit, missions,
+    select, unload: () => { unload(); G.pageId = null; classroom.board.clearZones(['center', 'right']); }, setStage, showPage, config, aids: aidList, update, applyServerState, interact, input, kit, missions,
     get state() { return G; },
     get current() { return G.current; },
     badges: () => missions.list(),

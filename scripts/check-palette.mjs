@@ -17,7 +17,7 @@ const toLab = hex => {
 const dE = (a, b) => Math.hypot(...a.map((v, i) => v - b[i]));
 const files = [];
 const walk = d => readdirSync(d).forEach(f => { const p = join(d, f); statSync(p).isDirectory() ? walk(p) : /\.js$/.test(f) && files.push(p); });
-walk('src/scene'); walk('src/materials');
+walk('src/scenes'); walk('src/materials');
 let bad = 0;
 for (const f of files) {
   if (f.endsWith('chalkWriter.js') || f.endsWith('palette.js') || f.endsWith('debugStats.js')) continue; // 粉筆淡色版、除錯疊層不屬於場景物件

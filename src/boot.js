@@ -1,23 +1,26 @@
 // 3D 啟動:建立教室(唯一的 renderer / scene / 燈光),再接上教具整合層與老師同步。
 import * as THREE from 'three';
-import { createClassroom } from './scene/classroom/index.js';
+import { loadScene } from './scenes/registry.js';
+import { loadClassroomConfig, initialAid } from './app/classroomConfig.js';
+import { pageFor } from './app/boardPages.js';
 import { setupVRButton } from './vrButton.js';
 import { createApp } from './app/app.js';
 import { createSync } from './net/sync.js';
 import { resumeAudio } from './audio/sfx.js';
 
-export async function boot({ name = '', room = '', clientId, quality, debug = false, aid, view, cam, enterXR = false, perfLog = false } = {}) {
+export async function boot({ name = '', room = '', clientId, quality, debug = false, aid, view, configPath, cam, enterXR = false, perfLog = false } = {}) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   document.body.appendChild(renderer.domElement);
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.03, 200);
-  const classroom = createClassroom({
-    renderer, scene, camera,
-    options: { quality, debug },
-  });
+  // 教室設定 → 場景模板 → 教具整合層
+  const { config, source, errors } = await loadClassroomConfig({ path: configPath });
+  if (errors.length) console.warn('[config] 教室設定無效,改用預設教室', errors);
+  const sceneMod = await loadScene(config.scene);
+  const classroom = await sceneMod.createScene({ renderer, scene, camera, options: { quality, debug } });
 
   let sync = null;
-  const app = createApp({ renderer, scene, camera, classroom, onProgress: () => sync?.sendProgress(app.state.currentId, app.state.stage ?? 0, app.badges()) });
+  const app = createApp({ renderer, scene, camera, classroom, config, onProgress: () => sync?.sendProgress(app.state.currentId, app.state.stage ?? 0, app.badges()) });
   if (room) {
     sync = createSync({
       room, name, clientId,
@@ -42,7 +45,9 @@ export async function boot({ name = '', room = '', clientId, quality, debug = fa
   renderer.domElement.addEventListener('pointerdown', resumeAudio);
   setupVRButton(renderer, document.getElementById('vr'));
 
-  if (aid !== 'none') await app.select(aid ?? 'wiper');
+  const first = initialAid(config, aid);
+  if (!first || !pageFor(config, first)) app.showPage(config.boardPages[0].id);
+  if (first) await app.select(first);
   if (view === 'board') setTimeout(() => classroom.views.goTo('board'), 300);
   if (cam) { const v = cam.split(',').map(Number); setTimeout(() => classroom.debugSetCamera(v.slice(0, 3), v.slice(3, 6)), 200); }
   if (enterXR) {
@@ -59,6 +64,6 @@ export async function boot({ name = '', room = '', clientId, quality, debug = fa
     }, 5000);
   }
   // 除錯 / 自動化測試掛鉤
-  window.__app = { app, classroom, renderer, scene, camera, THREE };
+  window.__app = { app, classroom, renderer, scene, camera, THREE, config, configSource: source };
   return { app, classroom, renderer };
 }

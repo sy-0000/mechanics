@@ -1,0 +1,26 @@
+{
+  "schema": 3,
+  "scene": "workshop",
+  "title": "齒輪與時鐘(範例)",
+  "aids": ["gears", "clock", "wiper"],
+  "boardPages": [
+    {
+      "id": "intro",
+      "left": { "title": "今天的主題:齒輪", "points": ["齒數比", "減速與力矩", "複合輪系"] },
+      "center": { "type": "text", "lines": ["範例教室:改 JSON 就會改變選單與黑板", "選單只有三個教具:齒輪、時鐘、雨刷"] },
+      "right": { "type": "text", "lines": ["\\color{orange}{z_{A}} : \\color{green}{z_{B}}", "\\frac{z_{B}}{z_{A}} = 3"] }
+    },
+    {
+      "id": "gears",
+      "left": { "title": "齒輪:減速", "points": ["轉得慢,力就大"] },
+      "center": { "type": "text", "lines": ["這一頁是範例教室自己的齒輪頁"] },
+      "right": null
+    }
+  ],
+  "cabinet": [],
+  "showcase": [],
+  "quiz": [
+    { "id": "q1", "q": "齒數 10 帶 30,力矩是幾倍?", "choices": ["1/3", "1", "3", "30"], "answer": 2 }
+  ],
+  "roster": [{ "seat": 1, "name": "王小明" }, { "seat": 2, "name": "" }]
+}

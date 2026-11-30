@@ -75,7 +75,7 @@
 - **原本中區的標題移到左塊**:左塊標題 = 教具名稱 + 機構名(例「雨刷:曲柄搖桿」,≤ 20 字);英文名稱(Crank-Rocker 等)拿掉,因為左塊寬 1.0 m,放不下又會換行。重點 3–5 條由原本中區的觀念句濃縮。
 - **單行粉筆色改用 `\color{…}{整行}`**:規格的 `lines` 是字串陣列,原本每行的 `chalk` 欄位(黃、綠、藍)改寫成整行包一層 `\color`。排版器的自動換行原本會把一個 `\color` 當成不可拆的單位,現在拆開後每個字各自帶顏色,整行上色也能正常換行。
 - **頁 id = 教具 id**(`wiper`、`engine`…):P0 的 app 依目前教具找同 id 的黑板頁(左塊換主題、中區寫說明;右區 null 就留白)。P1 / P2 改成老師翻頁後,這個對應只用在預設教室。
-- **`textbook-definitions.md` 與「結構・機構・機器」左區**:規格把左塊改成每頁主題,所以拿掉課本定義解析(`parseDefinitions`)。沒有載入教具時(只有開發用的 `?aid=none`)左塊仍顯示原本的三句定義。
+- **`textbook-definitions.md` 與「結構・機構・機器」左區**:規格把左塊改成每頁主題,所以拿掉課本定義解析(`parseDefinitions`)。沒有載入教具時(只有開發用的 `?aid=none`)左塊仍顯示原本的三句定義(P1 起改成顯示第一頁)。
 - **只給藍圖用的東西一起拿掉**:頂點屬性 `keep`(省記憶體)、雨刷玻璃在藍圖時變半透明、時鐘的背隙旋鈕與背隙模擬(只在進階數學出現,關閉時本來就歸零)。
 - **舊截圖** `aid-wiper-blueprint.png`、`11-gears-board-advanced-high.png` 刪除(功能已移除)。第三版截圖放 `docs/screenshots/v3/`。
 - Durable Object 裡已存的舊狀態可能還有 `advanced` 欄位;前端不再讀它,不影響。
@@ -100,3 +100,15 @@
 | 場景清單 | `KNOWN_SCENES = ['workshop']`;呼叫時可傳 `{ scenes }` | Worker 不能載入場景程式(依賴 three),P1 的 registry 測試會檢查兩邊一致 |
 | 作品是否已核准 | 不在 schema 檢查 | 要查 D1,由 API 在存檔時檢查(P5) |
 - 第三版截圖存 JPEG(品質 85%、DPR 2):PNG 每張約 3.3 MB,14 張會讓 repo 多 46 MB;JPEG 合計 3.9 MB,黑板字仍清楚。
+
+## P1 場景模板化
+
+- **搬移**:`src/scene/classroom/*` 原封不動搬到 `src/scenes/workshop/`(目錄深度相同,相對 import 不用改)。原本的 `index.js` 改名 `classroom.js`;新的 `index.js` 只暴露 `manifest`、`createScene()`、`DEFAULT_CLASSROOM`。`createScene` 回傳原本的教室 API,另外加上規格的三個錨點 `anchors.table`(= `teachingAid`)、`anchors.board`(= `boardSurface`)、`anchors.cabinet`(新的空掛載點,在作品櫃底中央,P4 放作品)。舊名稱保留,行為不變。
+- **manifest 獨立成 `manifest.js`**(純資料):registry、老師頁、測試都能讀,不必載入 three。場景程式用 `registry.loadScene(id)` 動態載入。
+- **站位暫時是 `['bench', 'board']`**:規格的 `seat` / `gallery` 在 P3 做(同時改同步協定的 `view`),避免現在先改名又牽動老師頁與 Durable Object。
+- **教室設定來源**:P1 只有預設教室與開發用 `?config=/路徑.json`(只接受同源、`.json` 結尾、沒有 `..` 的路徑;驗證不過或讀不到就退回預設教室並在 console 警告,畫面一定起得來)。P6 改成用教室代碼抓 `/api/join/:code`。範例設定在 `public/samples/classroom-sample.json`。
+- **選單 = 設定的 `aids`(照順序)**;不在清單裡的教具不能載入(網址 `?aid=`、老師的 `level` 指令都忽略)。清單沒有壓罐機時,教室桌邊的夾鉗與鐵罐不當彩蛋入口。
+- **一開始的教具**:網址 `?aid=` 在清單中就用它,`none` 不載入,其他情況用清單第一個;清單是空的就不載入教具。
+- **黑板頁與教具的關係(P2 之前)**:選教具時,如果有同 id 的頁就翻到那頁;沒有就保留目前的頁。一開始的教具沒有對應頁時,顯示第一頁。P2 加上老師翻頁後,這個「教具 → 同名頁」的規則仍保留,讓預設教室不用老師操作也有內容。
+- **翻頁**:三區各自擦掉再寫;中右區是 null(或 P2 之前的圖片)就擦成空白。不再先統一擦中右區、等 0.35 秒再寫(`setZone` 本身就有擦拭動畫),所以換教具時黑板也只動一次。
+- 場景不再自己寫左塊的預設內容(原本的「結構・機構・機器」三句拿掉),左塊一律由教室設定決定。

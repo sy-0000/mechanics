@@ -8,7 +8,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { pbrSet } from '../materials/standard.js';
 import { gearProfile } from '../kinematics/gears.js';
-import { CHALK_COLORS } from '../scene/classroom/chalkWriter.js';
+import { CHALK_COLORS } from '../scenes/workshop/chalkWriter.js';
 
 /** 四個語意色(AGENT.md 第 5 節)。只用在教具上。 */
 export const SEM = Object.freeze({ input: '#C08054', coupler: '#DBBE62', frame: '#5A3A28', output: '#75A17B' });

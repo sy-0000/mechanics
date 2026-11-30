@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BOARD, FANS, WORKBENCH, VIEWPOINTS, STOOLS } from './layout.js';
+import { BOARD, FANS, WORKBENCH, VIEWPOINTS, STOOLS, CABINET } from './layout.js';
 import { createRoom } from './room.js';
 import { createLights } from './lights.js';
 import { createDust } from './dust.js';
@@ -45,15 +45,6 @@ import { createMenu } from './menu.js';
 import { createDebugStats } from './debugStats.js';
 import { batchStatic } from './util/staticBatcher.js';
 import { group } from './util/geo.js';
-
-const DEFAULT_LEFT = {
-  title: '結構・機構・機器',
-  lines: [
-    { text: '結構:由構件組成,構件之間不能相對運動,用來支撐與承受力', chalk: 'white' },
-    { text: '機構:由構件和接頭組成,構件之間有確定的相對運動,用來傳遞運動與力', chalk: 'white' },
-    { text: '機器:機構加上動力源與控制,能轉換能量、做有用的工作', chalk: 'white' },
-  ],
-};
 
 /**
  * 建立生科教室場景。
@@ -122,8 +113,13 @@ export function createClassroom({ renderer, scene, camera, options = {} }) {
     o.position.set(...VIEWPOINTS[name].position); o.rotation.y = VIEWPOINTS[name].yaw; o.userData.dynamic = true;
     root.add(o); return o;
   };
+  // 作品櫃掛載點(P4 在這裡排作品;本地 +Z 朝向教室內、原點在櫃底中央)
+  const cabinet = new THREE.Object3D(); cabinet.name = 'anchor:cabinet';
+  cabinet.position.set((CABINET.x0 + CABINET.x1) / 2, 0, CABINET.z - CABINET.depth / 2 - 0.005); cabinet.rotation.y = Math.PI;
+  cabinet.userData = { dynamic: true, width: CABINET.x1 - CABINET.x0, depth: CABINET.depth, shelves: [0.1, ...CABINET.shelves] };
+  root.add(cabinet);
   const anchors = {
-    teachingAid, toggleEgg: toggleClamp, cans,
+    teachingAid, cabinet, toggleEgg: toggleClamp, cans,
     boardSurface: { object: board.surface, width: board.size.w, height: board.size.h },
     benchViewpoint: viewpoint('bench'), boardViewpoint: viewpoint('board'),
   };
@@ -168,7 +164,7 @@ export function createClassroom({ renderer, scene, camera, options = {} }) {
     /** 目前各分區的內容(整合測試用)。 */
     content(name) { return zones[name]?.anim?.next ?? zones[name]?.content ?? null; },
   };
-  boardApi.setZone('left', opts.leftZone ?? DEFAULT_LEFT);
+  if (opts.leftZone) boardApi.setZone('left', opts.leftZone);
 
   // ---- 每幀更新 ----
   let quality = opts.quality, fansOn = opts.fans;

@@ -1,6 +1,6 @@
 # 教室配置(俯視)
 
-單位:公尺。原點 = 學生站立處(地面),學生面向 −Z(黑板),+X 為右手邊。所有數值的唯一來源是 `src/scene/classroom/layout.js`。
+單位:公尺。原點 = 學生站立處(地面),學生面向 −Z(黑板),+X 為右手邊。所有數值的唯一來源是 `src/scenes/workshop/layout.js`。
 
 ![俯視配置圖](scene-layout.svg)
 
