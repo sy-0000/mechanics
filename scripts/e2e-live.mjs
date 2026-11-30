@@ -59,7 +59,7 @@ step(r, `跟隨模式 + 中央桌齒輪 + 到黑板前 + 黑板翻到「時鐘�
 await t.waitForTimeout(500);
 await t.screenshot({ path: `${OUT}/p5-teacher-live.png`, fullPage: true });
 await s.waitForTimeout(3000);
-await s.screenshot({ path: `${OUT}/p5-student-board.png` });
+await s.screenshot({ path: `${OUT}/p5-student-board.jpg`, quality: 85 });
 
 // 5. 暫停 → 學生桌前升起「請看老師」
 await t.click('[data-mode=pause]');

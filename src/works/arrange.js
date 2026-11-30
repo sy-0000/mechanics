@@ -76,10 +76,12 @@ export function cabinetSlots(n, cab) {
   return out;
 }
 
-/** 名牌文字:作品名稱 ≤ 16 字;作者 =「座號 號 名字」或只有座號。 */
+/** 名牌文字:作品名稱 ≤ 16 字;作者 =「座號 號 名字」或只有座號;別班的作品前面加班級名稱(最多 8 字);預設作品不寫作者。 */
 export function plateText(work) {
   const title = [...String(work.title ?? '').trim()].slice(0, 16).join('') || '(未命名)';
+  if (work.isDefault) return { title, author: '' };
   const name = String(work.author_name ?? '').trim();
   const seat = Number.isInteger(work.seat) ? `${work.seat} 號` : '';
-  return { title, author: [seat, name].filter(Boolean).join(' ') };
+  const cls = [...String(work.class_title ?? '').trim()].slice(0, 8).join('');
+  return { title, author: [cls, seat, name].filter(Boolean).join(' ') };
 }

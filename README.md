@@ -85,7 +85,7 @@ npx wrangler secret put ADMIN_PASSWORD
 npm run deploy
 ```
 
-使用流程:管理員在 `/admin` 產生邀請碼 → 老師在 `/teacher` 用邀請碼註冊、建立教室、拿到 6 碼教室代碼 → 學生開首頁輸入教室代碼與座號。
+使用流程:管理員在 `/admin` 產生邀請碼 → 老師在 `/teacher` 用邀請碼註冊、建立教室、拿到 6 碼教室代碼 → 學生開首頁輸入教室代碼與座號。學生在 `/upload` 上傳作品(GLB / STL / OBJ),老師在 `/teacher` 核准、放進作品櫃。
 
 部署後的壓力測試(20 位學生,用老師帳號量廣播延遲):
 

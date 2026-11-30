@@ -118,3 +118,30 @@ describe('作品檔案與資料', async () => {
     }
   });
 });
+
+describe('名牌:別班與預設作品', () => {
+  it('別班作品加班級名稱(最多 8 字);預設作品不寫作者', () => {
+    expect(plateText({ title: '小車', seat: 3, author_name: '王小明', class_title: '七年二班機構課程甲' })).toEqual({ title: '小車', author: '七年二班機構課程 3 號 王小明' });
+    expect(plateText({ title: '花瓶', seat: 3, author_name: '王小明', isDefault: true })).toEqual({ title: '花瓶', author: '' });
+  });
+});
+
+describe('上傳前處理:檔案類型與單位', async () => {
+  const { detectKind, unitScale } = await import('../src/works/process.js');
+  const glbHead = new Uint8Array([0x67, 0x6c, 0x54, 0x46, 2, 0, 0, 0]).buffer;
+  it('依檔頭與副檔名判斷;.gltf 與其他格式拒絕', () => {
+    expect(detectKind('car.GLB', glbHead)).toBe('glb');
+    expect(detectKind('anything.bin', glbHead)).toBe('glb');               // 檔頭是 glTF 就當 GLB
+    expect(detectKind('part.stl', new ArrayBuffer(84))).toBe('stl');
+    expect(detectKind('model.obj', new TextEncoder().encode('v 0 0 0').buffer)).toBe('obj');
+    expect(() => detectKind('scene.gltf', new ArrayBuffer(8))).toThrow(/單一的 \.glb/);
+    expect(() => detectKind('fake.glb', new ArrayBuffer(8))).toThrow(/不是有效/);
+    expect(() => detectKind('photo.png', new ArrayBuffer(8))).toThrow(/只接受/);
+  });
+  it('單位:≤ 10 視為公尺;大的視為公釐;換算後太小改用公分', () => {
+    expect(unitScale(0.3)).toBe(1);
+    expect(unitScale(120)).toBe(0.001);      // 120 mm
+    expect(unitScale(15)).toBe(0.01);        // 15 cm(15 mm 太小,改視為公分)
+    expect(() => unitScale(0)).toThrow();
+  });
+});

@@ -16,6 +16,7 @@
     "test:integration": "node scripts/integration.mjs"
   },
   "dependencies": {
+    "meshoptimizer": "0.25.0",
     "three": "0.170.0"
   },
   "devDependencies": {

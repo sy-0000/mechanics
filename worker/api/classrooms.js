@@ -1,5 +1,5 @@
 // 教室 CRUD(規格 v3 第 5、12 節)。老師只能看到、改到自己的教室;別人的教室一律回 404(不洩漏是否存在)。
-// 作品屬於上傳時的教室:櫃子 / 展示組只能放「這間教室已核准的作品」或「預設作品」。
+// 作品屬於上傳時的教室:櫃子 / 展示組只能放「同一位老師的教室裡已核准的作品」或「預設作品」。
 import DEFAULT_CLASSROOM from '../../src/scenes/workshop/default-classroom.json';
 import { validateClassroom } from '../../src/net/classroomSchema.js';
 import { randomCode, newId } from '../lib/crypto.js';
@@ -16,15 +16,15 @@ async function own(env, teacher, id) {
   return r;
 }
 
-/** 驗證設定 + 櫃子 / 展示組的作品必須已核准,而且是這間教室的作品或預設作品(規格 8.4)。classroomId = null(新建)時只能用預設作品。 */
-async function checkConfig(env, cfg, classroomId = null) {
+/** 驗證設定 + 櫃子 / 展示組的作品必須已核准,而且是同一位老師的教室的作品或預設作品(規格 8.4)。 */
+async function checkConfig(env, cfg, teacherId) {
   const v = validateClassroom(cfg);
   if (!v.ok) fail(400, 'invalid_config', '教室設定有錯', { errors: v.errors });
   const ids = [...new Set([...(cfg.cabinet ?? []), ...(cfg.showcase ?? []).flat()])];
   if (ids.length) {
-    const { results } = await env.DB.prepare(`SELECT id FROM works WHERE status = 'approved' AND (is_default = 1 OR classroom_id = ?) AND id IN (${ids.map(() => '?').join(',')})`).bind(classroomId, ...ids).all();
+    const { results } = await env.DB.prepare(`SELECT id FROM works WHERE status = 'approved' AND (is_default = 1 OR classroom_id IN (SELECT id FROM classrooms WHERE teacher_id = ?)) AND id IN (${ids.map(() => '?').join(',')})`).bind(teacherId, ...ids).all();
     const ok = new Set(results.map(r => r.id)), bad = ids.filter(id => !ok.has(id));
-    if (bad.length) fail(400, 'works_not_approved', '有作品不存在、還沒核准,或不是這間教室的作品', { works: bad });
+    if (bad.length) fail(400, 'works_not_approved', '有作品不存在、還沒核准,或不是你的教室的作品', { works: bad });
   }
 }
 
@@ -56,7 +56,7 @@ export async function create(req, env) {
   const t = await requireTeacher(req, env);
   const b = await readJson(req);
   const cfg = b.config ?? structuredClone(DEFAULT_CLASSROOM);
-  await checkConfig(env, cfg);
+  await checkConfig(env, cfg, t.id);
   const { n } = await env.DB.prepare('SELECT COUNT(*) AS n FROM classrooms WHERE teacher_id = ?').bind(t.id).first();
   if (n >= MAX_CLASSROOMS) fail(409, 'too_many_classrooms', `每位老師最多 ${MAX_CLASSROOMS} 間教室`);
   const id = newId('cls'), code = await freshCode(env), now = Date.now();
@@ -77,7 +77,7 @@ export async function update(req, env, id, ctx) {
   const r = await own(env, t, id);
   const b = await readJson(req);
   if (b.version !== undefined && b.version !== r.config_version) fail(409, 'version_conflict', '這間教室已經在別的地方被修改,請重新載入', { version: r.config_version });
-  await checkConfig(env, b.config, id);
+  await checkConfig(env, b.config, t.id);
   const now = Date.now(), version = r.config_version + 1;
   const res = await env.DB.prepare(`UPDATE classrooms SET config = ?, scene = ?, title = ?, config_version = ?, updated_at = ? WHERE id = ? AND config_version = ?`)
     .bind(JSON.stringify(b.config), b.config.scene, b.config.title, version, now, id, r.config_version).run();
@@ -86,7 +86,30 @@ export async function update(req, env, id, ctx) {
   return json({ classroom: { ...summary({ ...r, scene: b.config.scene, title: b.config.title, config_version: version, updated_at: now }), config: b.config } });
 }
 
-/** 刪除:這間教室的作品(預設作品除外)、黑板圖片、測驗紀錄一起刪;預設作品保留(classroom_id 改成 NULL)。 */
+/**
+ * 把作品從這位老師所有教室的設定(櫃子、展示組)中拿掉,版本 + 1 並通知上課中的教室。
+ * 作品被刪除、退回、下架時呼叫(規格 8.6:從教室設定中移除)。teacherId = null → 所有教室(預設作品被刪除時)。
+ */
+export async function removeWorksFromConfigs(env, ctx, workIds, teacherId = null) {
+  if (!workIds.length) return 0;
+  const drop = new Set(workIds);
+  const { results } = teacherId ? await env.DB.prepare('SELECT id, config, config_version FROM classrooms WHERE teacher_id = ?').bind(teacherId).all()
+    : await env.DB.prepare('SELECT id, config, config_version FROM classrooms').all();
+  let n = 0;
+  for (const r of results) {
+    const cfg = JSON.parse(r.config);
+    const cab = (cfg.cabinet ?? []).filter(w => !drop.has(w));
+    const show = (cfg.showcase ?? []).map(g => g.filter(w => !drop.has(w))).filter(g => g.length);
+    if (cab.length === (cfg.cabinet ?? []).length && JSON.stringify(show) === JSON.stringify(cfg.showcase ?? [])) continue;
+    cfg.cabinet = cab; cfg.showcase = show;
+    const res = await env.DB.prepare('UPDATE classrooms SET config = ?, config_version = config_version + 1, updated_at = ? WHERE id = ? AND config_version = ?')
+      .bind(JSON.stringify(cfg), Date.now(), r.id, r.config_version).run();
+    if (res.meta.changes) { n++; notifyLive(env, ctx, r.id, { type: 'config', configVersion: r.config_version + 1 }); }
+  }
+  return n;
+}
+
+/** 刪除:這間教室的作品(預設作品除外)、黑板圖片、測驗紀錄一起刪;預設作品保留(classroom_id 改成 NULL);同一位老師其他教室的櫃子也拿掉這些作品。 */
 export async function remove(req, env, id, ctx) {
   const t = await requireTeacher(req, env);
   await own(env, t, id);
@@ -103,6 +126,7 @@ export async function remove(req, env, id, ctx) {
     env.DB.prepare('DELETE FROM classrooms WHERE id = ?').bind(id),
   ]);
   notifyLive(env, ctx, id, { type: 'deleted' });
+  await removeWorksFromConfigs(env, ctx, works.map(w => w.id), t.id);
   return json({ ok: true, deletedWorks: works.length });
 }
 

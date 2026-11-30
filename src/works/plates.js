@@ -27,7 +27,7 @@ export function createPlates(entries) {
       let size = 58; g.font = `${size}px ${FONT}`;
       while (g.measureText(title).width > CW - 40 && size > 30) g.font = `${(size -= 2)}px ${FONT}`;
       g.fillText(title, x0 + CW / 2, y0 + (author ? 62 : CH / 2));
-      if (author) { g.fillStyle = '#6E675E'; g.font = `38px ${FONT}`; g.fillText(author, x0 + CW / 2, y0 + 120); }
+      if (author) { g.fillStyle = '#6E675E'; let a = 38; g.font = `${a}px ${FONT}`; while (g.measureText(author).width > CW - 40 && a > 24) g.font = `${(a -= 2)}px ${FONT}`; g.fillText(author, x0 + CW / 2, y0 + 120); }
     });
     tex.needsUpdate = true;
   }

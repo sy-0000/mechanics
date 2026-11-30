@@ -63,7 +63,7 @@ step(/接手/.test(d2.lastDialog ?? ''), `點使用中的座號會問要不要�
 await inClass(d2);
 const d1Notice = await d1.waitForFunction(() => /另一台裝置/.test(document.body.textContent), null, { timeout: 20000 }).then(() => true, () => false);
 step(d1Notice && !(await d1.evaluate(() => window.__app.sync.online)), '第一台收到「座號已在另一台裝置進入教室」並離線,不會自動重連');
-await d1.screenshot({ path: `${OUT}/p6-taken-over.png`, timeout: 180000 });
+await d1.screenshot({ path: `${OUT}/p6-taken-over.jpg`, quality: 85, timeout: 180000 });
 
 // 3. 老師存檔 → 第二台就地更新(教具清單、黑板)
 const page0 = cfgR.boardPages[0];

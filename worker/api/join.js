@@ -10,16 +10,19 @@ export const JOIN_FAILS_PER_MIN = 20;
 export async function join(req, env, rawCode) {
   const ip = clientIp(req), code = String(rawCode ?? '').toUpperCase();
   await checkRate(env.DB, `join:${ip}`, JOIN_FAILS_PER_MIN);            // 擋猜代碼:每 IP 每分鐘最多 20 次找不到
-  const room = CODE_RE.test(code) ? await env.DB.prepare('SELECT id, code, title, config, config_version FROM classrooms WHERE code = ?').bind(code).first() : null;
+  const room = CODE_RE.test(code) ? await env.DB.prepare('SELECT id, teacher_id, code, title, config, config_version FROM classrooms WHERE code = ?').bind(code).first() : null;
   if (!room) { await hitRate(env.DB, `join:${ip}`); fail(404, 'not_found', '找不到這個教室代碼'); }
   const c = JSON.parse(room.config);
   const config = { schema: c.schema, scene: c.scene, title: c.title, aids: c.aids, boardPages: c.boardPages, cabinet: c.cabinet ?? [], showcase: c.showcase ?? [], roster: c.roster ?? [] };
   const ids = [...new Set([...config.cabinet, ...config.showcase.flat()])];
   let works = [];
   if (ids.length) {
-    const { results } = await env.DB.prepare(`SELECT id, title, seat, author_name, bbox, is_default FROM works
-      WHERE status = 'approved' AND (is_default = 1 OR classroom_id = ?) AND id IN (${ids.map(() => '?').join(',')})`).bind(room.id, ...ids).all();
-    works = results.map(w => ({ id: w.id, title: w.title, bbox: JSON.parse(w.bbox), ...(w.is_default ? { isDefault: true } : { seat: w.seat, author_name: w.author_name ?? '' }) }));
+    // 同一位老師的教室的作品 + 預設作品;別班的作品附上班級名稱(名牌:「七年二班 3 號 王小明」)
+    const { results } = await env.DB.prepare(`SELECT w.id, w.title, w.seat, w.author_name, w.bbox, w.is_default, w.classroom_id, c.title AS class_title FROM works w
+      LEFT JOIN classrooms c ON c.id = w.classroom_id
+      WHERE w.status = 'approved' AND (w.is_default = 1 OR c.teacher_id = ?) AND w.id IN (${ids.map(() => '?').join(',')})`).bind(room.teacher_id, ...ids).all();
+    works = results.map(w => ({ id: w.id, title: w.title, bbox: JSON.parse(w.bbox),
+      ...(w.is_default ? { isDefault: true } : { seat: w.seat, author_name: w.author_name ?? '', ...(w.classroom_id !== room.id ? { class_title: w.class_title } : {}) }) }));
   }
   let onlineSeats = [];
   try {

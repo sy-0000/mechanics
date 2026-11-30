@@ -3,6 +3,7 @@ import { json, errorResponse, fail, checkOrigin } from './lib/http.js';
 import * as auth from './api/auth.js';
 import * as classrooms from './api/classrooms.js';
 import { join } from './api/join.js';
+import * as works from './api/works.js';
 export { ClassroomLive } from './live.js';
 
 const CODE_RE = /^[A-HJ-KM-NP-Z2-9]{6}$/;
@@ -26,6 +27,12 @@ const ROUTES = [
   ['DELETE', '/api/classrooms/:id', classrooms.remove],
   ['POST', '/api/classrooms/:id/code', classrooms.newCode],
   ['GET', '/api/join/:id', join],
+  ['POST', '/api/works', works.upload],
+  ['GET', '/api/works/mine', works.mine],
+  ['GET', '/api/works', works.list],
+  ['POST', '/api/works/:id/approve', works.approve],
+  ['POST', '/api/works/:id/reject', works.reject],
+  ['POST', '/api/works/:id/hide', works.hide],
 ];
 const compiled = ROUTES.map(([m, p, h]) => [m, new RegExp('^' + p.replace(/:id/g, '([A-Za-z0-9_-]{1,40})') + '$'), h]);
 
@@ -67,7 +74,10 @@ export default {
     try {
       if (url.pathname.startsWith('/api/')) return await api(req, env, ctx, url);
       if (url.pathname === '/ws') return await ws(req, env);
-      if (url.pathname.startsWith('/files/')) return json({ error: 'not_found' }, 404);   // P7:作品與黑板圖片
+      let m;
+      if ((m = /^\/files\/works\/([^/]+)\/([^/]+)$/.exec(url.pathname)) && req.method === 'GET') return await works.serveWork(req, env, m[1], m[2]);
+      if ((m = /^\/files\/boards\/([^/]+)\/([^/]+)$/.exec(url.pathname)) && req.method === 'GET') return await works.serveBoard(req, env, m[1], m[2]);
+      if (url.pathname.startsWith('/files/')) return json({ error: 'not_found' }, 404);
     } catch (e) {
       return errorResponse(e);
     }

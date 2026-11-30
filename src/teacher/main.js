@@ -3,13 +3,36 @@
 import { decode, teacher as T, MAX_SERVER_MESSAGE_BYTES } from '../net/protocol.js';
 import { BADGES } from '../teach/missions.js';
 import { api, esc, downloadJson, STYLE } from './common.js';
+import { createWorkLoader } from '../works/loader.js';
+import { createViewer } from '../works/viewer.js';
 
 const AID_NAMES = { wiper: '雨刷', engine: '引擎', gears: '齒輪', bike: '腳踏車', clock: '時鐘', driver: '電動起子', crusher: '壓罐機(彩蛋)' };
 const MODE_NAMES = { free: '自由探索', follow: '全班跟隨', pause: '暫停(請看老師)' };
 const BADGE = Object.fromEntries(BADGES.map(b => [b.id, b]));
 const VIEW_NAMES = { seat: '回到座位', board: '到黑板前', gallery: '到作品櫃前' };
 
-document.head.appendChild(Object.assign(document.createElement('style'), { textContent: STYLE }));
+document.head.appendChild(Object.assign(document.createElement('style'), { textContent: STYLE + `
+  .works { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+  .work { border: 2px solid #E3D5B8; border-radius: 12px; padding: 8px; background: #FFFDF2; display: flex; flex-direction: column; gap: 4px; }
+  .work.on { border-color: #4E7A5A; background: #F1F7EF; }
+  .work img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; background: #EDE7DA; cursor: zoom-in; }
+  .modal { position: fixed; inset: 0; background: rgba(40,30,20,.55); display: flex; align-items: center; justify-content: center; z-index: 20; }
+  .modal .card { width: min(560px, 94vw); }
+  .modal canvas { width: 100%; aspect-ratio: 1; border-radius: 10px; touch-action: none; display: block; }
+` }));
+const loader = createWorkLoader({ worksBase: '/files/works/' });
+/** 3D 預覽視窗(用教室燈光;拖曳旋轉)。 */
+async function preview(w) {
+  const m = document.createElement('div'); m.className = 'modal';
+  m.innerHTML = `<div class="card"><div class="row"><h3>${esc(w.title)}</h3><span class="grow"></span><button id="x">關閉</button></div><canvas></canvas><p class="hint" id="st">載入中…</p></div>`;
+  document.body.appendChild(m);
+  const v = createViewer(m.querySelector('canvas'), { autoRotate: true });
+  const close = () => { v.dispose(); m.remove(); };
+  m.querySelector('#x').onclick = close; m.onclick = e => { if (e.target === m) close(); };
+  try { const o = await loader.instance(w.id, 'full'); v.setObject(o); m.querySelector('#st').textContent = `${w.tris.toLocaleString()} 面 · ${w.bbox.map(x => (x * 100).toFixed(1)).join(' × ')} 公分`; }
+  catch { m.querySelector('#st').textContent = '模型載入失敗'; }
+}
+const author = w => (w.isDefault ? '預設作品' : `${esc(w.classroomTitle ?? '')} ${w.seat} 號 ${esc(w.authorName ?? '')}`);
 const app = document.createElement('main'); document.body.appendChild(app);
 let me = null;
 
@@ -58,6 +81,7 @@ async function home(msg = '') {
       <span class="hint">${list.length} / ${r.data.max} 間</span>
     </div>
     <p class="err" id="err">${esc(msg)}</p>
+    <section class="card" id="pending" hidden></section>
     <div class="cards">${list.map(c => `
       <div class="card classroom" data-id="${esc(c.id)}">
         <h2>${esc(c.title)}</h2>
@@ -65,6 +89,7 @@ async function home(msg = '') {
         <p class="hint">場景:${esc(c.scene)} · 第 ${c.configVersion} 版 · ${new Date(c.updatedAt).toLocaleString('zh-TW')}</p>
         <div class="row">
           <button class="primary" data-act="live">上課</button>
+          <button data-act="cabinet">作品櫃</button>
           <button data-act="export">匯出</button>
           <button data-act="code">換代碼</button>
           <button class="danger" data-act="delete">刪除</button>
@@ -81,11 +106,13 @@ async function home(msg = '') {
     if (x.ok) return home();
     err(`${x.data.message}${x.data.errors ? ':' + x.data.errors.slice(0, 5).map(e => `${e.path} ${e.msg}`).join(';') : ''}`);
   };
+  pendingSection();
   for (const card of app.querySelectorAll('.classroom')) {
     const id = card.dataset.id, c = list.find(x => x.id === id);
     card.onclick = async e => {
       const act = e.target.dataset?.act; if (!act) return;
       if (act === 'live') return live(id);
+      if (act === 'cabinet') return cabinetView(id);
       if (act === 'export') { const x = await api('GET', `/api/classrooms/${id}`); if (x.ok) downloadJson(x.data.classroom.config, `classroom-${c.code}.json`); return; }
       if (act === 'code') { if (!confirm(`換掉教室代碼 ${c.code}?舊代碼會立刻失效。`)) return; const x = await api('POST', `/api/classrooms/${id}/code`); x.ok ? home() : err(x.data.message); return; }
       if (act === 'delete') { if (!confirm(`刪除「${c.title}」?這間教室的學生作品、黑板圖片與測驗紀錄會一起刪除,無法復原。`)) return; const x = await api('DELETE', `/api/classrooms/${id}`); x.ok ? home() : err(x.data.message); }
@@ -157,4 +184,67 @@ async function live(id) {
   }
   render();
   connect();
+}
+
+
+// ---------------- 待核准作品(規格 8.4) ----------------
+async function pendingSection() {
+  const box = app.querySelector('#pending'); if (!box) return;
+  const r = await api('GET', '/api/works?status=pending');
+  const list = r.data.works ?? [];
+  box.hidden = !list.length;
+  if (!list.length) return;
+  box.innerHTML = `<h3>待核准作品(${list.length})</h3><div class="works">${list.map(w => `
+    <div class="work" data-id="${esc(w.id)}"><img alt="" src="/files/works/${esc(w.id)}/thumb.webp" data-act="view" title="3D 預覽">
+      <b>${esc(w.title)}</b><span class="hint">${author(w)}</span>
+      <div class="row"><button class="small primary" data-act="approve">核准</button><button class="small" data-act="reject">退回</button></div></div>`).join('')}</div>`;
+  box.onclick = async e => {
+    const card = e.target.closest('.work'), act = e.target.dataset.act; if (!card || !act) return;
+    const w = list.find(x => x.id === card.dataset.id);
+    if (act === 'view') return preview(w);
+    if (act === 'approve') await api('POST', `/api/works/${w.id}/approve`);
+    if (act === 'reject') { const reason = prompt(`退回「${w.title}」的原因(學生看得到,最多 60 字)`, ''); if (reason === null) return; await api('POST', `/api/works/${w.id}/reject`, { reason }); }
+    pendingSection();
+  };
+}
+
+// ---------------- 作品櫃(P9 改成背包式編輯器;先用勾選)----------------
+async function cabinetView(id, msg = '') {
+  const [cr, wr] = await Promise.all([api('GET', `/api/classrooms/${id}`), api('GET', '/api/works?status=approved')]);
+  if (!cr.ok) return home(cr.data.message);
+  const room = cr.data.classroom, cfg = room.config, works = wr.data.works ?? [];
+  const on = new Set(cfg.cabinet ?? []);
+  app.innerHTML = `
+    <header class="row"><button id="back">‹ 我的教室</button><h1>作品櫃:${esc(cfg.title)}</h1><span class="grow"></span><span class="hint" id="count"></span></header>
+    <p class="hint">勾選要放在作品櫃的作品(最多 12 件,依勾選順序由上層排到下層)。可以選你所有教室已核准的作品和預設作品。沒有選作品時,櫃子顯示 9 件裝飾作品。</p>
+    <div class="row"><button class="primary" id="save">儲存</button><span class="err" id="err">${esc(msg)}</span></div>
+    <div class="works" id="lib">${works.map(w => `
+      <div class="work ${on.has(w.id) ? 'on' : ''}" data-id="${esc(w.id)}"><img alt="" src="/files/works/${esc(w.id)}/thumb.webp" data-act="view" title="3D 預覽">
+        <b>${esc(w.title)}</b><span class="hint">${author(w)}</span>
+        <div class="row"><label class="inline"><input type="checkbox" data-act="toggle" ${on.has(w.id) ? 'checked' : ''}> 放在櫃子</label>
+        ${w.isDefault ? '' : '<button class="small danger" data-act="hide">下架</button>'}</div></div>`).join('') || '<p class="hint">還沒有已核准的作品。學生在 /upload 上傳,你在「我的教室」核准之後就會出現在這裡。</p>'}</div>`;
+  const order = [...(cfg.cabinet ?? [])];
+  const count = () => (app.querySelector('#count').textContent = `${order.length} / 12 件`);
+  count();
+  app.querySelector('#back').onclick = () => home();
+  app.querySelector('#lib').onclick = async e => {
+    const card = e.target.closest('.work'), act = e.target.dataset.act; if (!card || !act) return;
+    const w = works.find(x => x.id === card.dataset.id);
+    if (act === 'view') return preview(w);
+    if (act === 'toggle') {
+      if (e.target.checked) { if (order.length >= 12) { e.target.checked = false; app.querySelector('#err').textContent = '作品櫃最多 12 件'; return; } order.push(w.id); }
+      else order.splice(order.indexOf(w.id), 1);
+      card.classList.toggle('on', e.target.checked); count();
+    }
+    if (act === 'hide') {
+      if (!confirm(`下架「${w.title}」?它會從你所有教室的作品櫃拿掉,學生也看不到(檔案保留)。`)) return;
+      await api('POST', `/api/works/${w.id}/hide`); cabinetView(id, '已下架');
+    }
+  };
+  app.querySelector('#save').onclick = async () => {
+    const showcase = (cfg.showcase ?? []).map(g => g.filter(x => works.some(w => w.id === x))).filter(g => g.length);
+    const x = await api('PUT', `/api/classrooms/${id}`, { config: { ...cfg, cabinet: order, showcase }, version: room.configVersion });
+    if (x.ok) return cabinetView(id, '已儲存,上課中的學生會自動更新');
+    app.querySelector('#err').textContent = x.data.message ?? '儲存失敗';
+  };
 }
