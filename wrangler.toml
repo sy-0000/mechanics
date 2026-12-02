@@ -13,7 +13,7 @@ run_worker_first = ["/api/*", "/ws", "/ws/*", "/files/*"]
 [[d1_databases]]
 binding = "DB"
 database_name = "mechanics"
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "bec2dab0-4c77-476e-8539-19fa4ee74b4f"
 migrations_dir = "worker/migrations"
 
 # 檔案(作品 GLB、縮圖、黑板圖片)。部署前執行 `npx wrangler r2 bucket create mechanics-files`。
