@@ -1,4 +1,4 @@
-name = "mechanisms-vr-workshop"
+name = "mechanics"
 main = "worker/index.js"
 compatibility_date = "2025-09-01"
 
