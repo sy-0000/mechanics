@@ -29,7 +29,7 @@ export function createKnob(o, staticBody, pos) {
   });
   draw();
   const pw = 0.072, ph = pw * 64 / 176;
-  staticBody.add(new THREE.PlaneGeometry(pw, ph), { rect: cell.rect, keep: 1, pos: [x, y + 0.006, z + 0.045], rot: [-Math.PI / 2 + 0.5, 0, 0] });
+  staticBody.add(new THREE.PlaneGeometry(pw, ph), { rect: cell.rect, pos: [x, y + 0.006, z + 0.045], rot: [-Math.PI / 2 + 0.5, 0, 0] });
   staticBody.add(geo.box(pw + 0.006, 0.004, ph + 0.006, 0.001), { color: N.steelDark, sw: 'steel', pos: [x, y + 0.003, z + 0.045 - 0.0025], rot: [0.5, 0, 0] });
 
   // 會轉的旋鈕帽(滾花用 24 邊柱 + 指標)

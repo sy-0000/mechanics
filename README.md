@@ -16,10 +16,10 @@ npm run dev
 ```
 
 - 學生頁:`http://localhost:5173/`(輸入名字;房間碼可空白 = 單機模式)
-- 開發捷徑:`/?skip=1&aid=wiper`(略過起始頁)、`&quality=vr|vr-baked`、`&advanced=1`、`&view=board`、`&debug=1`(FPS / draw calls / 三角面)
+- 開發捷徑:`/?skip=1&aid=wiper`(略過起始頁)、`&quality=vr|vr-baked`、`&view=board`、`&debug=1`(FPS / draw calls / 三角面)
 - VR 測試頁:`/vr.html?aid=gears`(vr 畫質,每 5 秒在主控台記錄效能)
 - 老師頁:`/teacher.html`
-- 選單:電腦按 **Y**;Quest 左手把 Y 鍵,或左手掌心朝上碰掌上的小圓鈕。選單有七個教具、進階數學開關、看黑板 / 回到工作桌。
+- 選單:電腦按 **Y**;Quest 左手把 Y 鍵,或左手掌心朝上碰掌上的小圓鈕。選單有教室設定的教具清單,以及三個站位:座位 / 黑板前 / 作品櫃前(`?view=board|gallery` 可直接進入)。手把與手勢都有射線,扳機或捏合 = 點選 / 拖曳。射線可達性檢查:`node scripts/ray-check.mjs`。
 
 ## 測試與檢查
 
@@ -36,10 +36,26 @@ BASE=http://localhost:5173/ node scripts/measure.mjs vr vr-baked high
 ```
 
 ```bash
-BASE=http://localhost:5173/ node scripts/shots.mjs "aid=wiper|wiper" "aid=gears&advanced=1|gears-blueprint"
+BASE=http://localhost:5173/ node scripts/shots.mjs "aid=wiper|wiper" "aid=gears&view=board|gears-board"
 ```
 
 `measure.mjs` 寫出 `docs/perf.json`;`shots.mjs` 用 Playwright 截圖到 `docs/screenshots/`。
+
+後端整合測試(自動建置、在暫存資料夾建立本機 D1 / R2、啟動 `wrangler dev`、跑完關閉):
+
+```bash
+npm run test:integration
+```
+
+本機跑整套(老師頁 `/teacher`、管理頁 `/admin`):先 `cp .dev.vars.example .dev.vars` 設管理員密碼,再
+
+```bash
+npx wrangler d1 migrations apply DB --local
+```
+
+```bash
+npm run preview:worker
+```
 
 ## 部署
 
@@ -47,19 +63,39 @@ BASE=http://localhost:5173/ node scripts/shots.mjs "aid=wiper|wiper" "aid=gears&
 npx wrangler login
 ```
 
+第一次部署前建立資料庫與檔案空間,把 `d1 create` 印出的 `database_id` 填進 `wrangler.toml`:
+
 ```bash
-npx wrangler secret put TEACHER_PIN
+npx wrangler d1 create mechanics
+```
+
+```bash
+npx wrangler r2 bucket create mechanics-files
+```
+
+```bash
+npx wrangler d1 migrations apply DB --remote
+```
+
+```bash
+npx wrangler secret put ADMIN_PASSWORD
 ```
 
 ```bash
 npm run deploy
 ```
 
-活動當天:學生開 `https://<網域>/?room=<房間碼>`,老師開 `https://<網域>/teacher.html`。
+使用流程:管理員在 `/admin` 產生邀請碼 → 老師在 `/teacher` 用邀請碼註冊、建立教室、拿到 6 碼教室代碼 → 學生開首頁輸入教室代碼與座號。學生在 `/upload` 上傳作品(GLB / STL / OBJ),老師在 `/teacher` 核准、放進作品櫃。
+
+部署後的壓力測試(20 位學生,用老師帳號量廣播延遲):
+
+```bash
+npm run loadtest -- --url https://<網域> --code <教室代碼> --teacher <帳號>:<密碼>
+```
 
 ## 使用者可以補的資料
 
-- `docs/textbook-definitions.md`:課本對「結構、機構、機器」的定義原文(每個詞一行,例如 `- 結構:……`)。沒有這個檔案時黑板左區用預設三句。
+- 黑板內容與教具清單:`src/scenes/workshop/default-classroom.json`(格式見 `docs/spec-v3.md` 第 5 節)。開發時可用 `/?skip=1&config=/samples/classroom-sample.json` 載入其他設定檔(放在 `public/` 底下)。範例教室的黑板圖片在 `public/samples/boards/`,用 `node scripts/make-sample-boards.mjs` 重新產生;`CONFIG=/samples/classroom-limits.json node scripts/board-check.mjs` 檢查上限內容的字高。
 - `assets/audio/`:同名音檔會取代合成音效,名稱見該資料夾的 README。
 
 ## 文件

@@ -1,5 +1,5 @@
 // Playwright 截圖 + 量測:node scripts/shots.mjs [url-參數...]
-// 例:node scripts/shots.mjs "aid=wiper" "aid=wiper&advanced=1"
+// 例:node scripts/shots.mjs "aid=wiper" "aid=gears&view=board|gears-board"
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 let chromium; try { ({ chromium } = require('playwright')); } catch { ({ chromium } = require(require('node:child_process').execSync('npm root -g').toString().trim() + '/playwright')); }

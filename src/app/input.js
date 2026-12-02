@@ -1,9 +1,15 @@
 // 輸入:電腦滑鼠 + Quest 3 手把 / 手部追蹤,全部走 interact.js 的抓取契約。
 // 不另外建立 XR 控制器:沿用教室選單已經放進場景的同一組 renderer.xr.getController(i)。
+// 規格 v3 第 6.3 節:
+//   手把:每支一條射線,扳機 = 點選 / 拖曳;近距離抓取保留。
+//   手勢:用 targetRaySpace(= getController(i) 的姿勢)射線,捏合 = 扳機;食指尖碰按鈕保留。
+//   射線(或滑鼠)指到可互動物件時,物件輕微提亮(highlight.js)。
 import * as THREE from 'three';
 import { resumeAudio, sfx } from '../audio/sfx.js';
+import { createHighlighter } from './highlight.js';
 
 const NEAR_GRAB = 0.08, NEAR_TOUCH = 0.05, POKE = 0.022;
+const RAY_IDLE = 1.2;          // 沒指到東西時的射線長度(公尺)
 
 export function createInput({ renderer, camera, classroom, interact, haptics, enabled = () => true }) {
   const dom = renderer.domElement;
@@ -12,6 +18,9 @@ export function createInput({ renderer, camera, classroom, interact, haptics, en
   const grabs = new Map();     // key('mouse' | 0 | 1) → {sess, mode:'near'|'ray', hand}
   const sources = [null, null];
   let hoverObj = null;
+  const hl = createHighlighter();
+  const hovers = { mouse: null, 0: null, 1: null };   // 各來源目前指到的物件
+  const refreshHighlight = () => hl.set([hovers.mouse, hovers[0], hovers[1], ...[...grabs.values()].map(g => g.sess.obj)]);
 
   // ---------------- 電腦:滑鼠 ----------------
   const mouse = { down: false, x: 0, y: 0, moved: 0, obj: null };
@@ -48,7 +57,7 @@ export function createInput({ renderer, camera, classroom, interact, haptics, en
     setRay(e);
     const hit = interact.pickByRay(rc.ray.origin, rc.ray.direction);
     const obj = hit && enabled(hit.obj) ? hit.obj : null;
-    if (obj !== hoverObj) { hoverObj = obj; dom.style.cursor = obj ? (obj.userData.grabbable ? 'grab' : 'pointer') : ''; }
+    if (obj !== hoverObj) { hoverObj = obj; dom.style.cursor = obj ? (obj.userData.grabbable ? 'grab' : 'pointer') : ''; hovers.mouse = obj; refreshHighlight(); }
   }
   function onUp(e) {
     const g = grabs.get('mouse'); if (!g) return;
@@ -68,7 +77,7 @@ export function createInput({ renderer, camera, classroom, interact, haptics, en
   const pokeCool = [0, 0];
   ctrls.forEach((c, i) => {
     c.addEventListener('connected', e => { sources[i] = e.data; });
-    c.addEventListener('disconnected', () => { sources[i] = null; end(i); });
+    c.addEventListener('disconnected', () => { sources[i] = null; end(i); hovers[i] = null; reticles[i].visible = false; const l = c.getObjectByName('ray'); if (l) l.visible = false; refreshHighlight(); });
     c.addEventListener('selectstart', () => start(i));
     c.addEventListener('selectend', () => end(i));
     c.addEventListener('squeezestart', () => start(i));
@@ -96,7 +105,6 @@ export function createInput({ renderer, camera, classroom, interact, haptics, en
     if (t && enabled(t)) { t.userData.touchable.onTouch?.(t, { hand: i }); sfx.button(); haptics.pulse(i, 'button'); return; }
     const g = interact.nearestGrabbable(p, NEAR_GRAB);
     if (g && enabled(g)) { grabs.set(i, { sess: interact.startGrab(g, p, `xr${i}`), mode: 'near', hand: i }); sfx.grab(); haptics.pulse(i, 'grab'); return; }
-    if (isHand(i)) return;                                        // 手部:只用近距離
     const ray = ctrlRay(i), hit = interact.pickByRay(ray.origin, ray.direction);
     if (!hit || !enabled(hit.obj)) return;
     if (hit.obj.userData.grabbable) {
@@ -113,7 +121,7 @@ export function createInput({ renderer, camera, classroom, interact, haptics, en
 
   const pt = new THREE.Vector3();
   function update(now) {
-    if (!renderer.xr.isPresenting) return;
+    if (!renderer.xr.isPresenting) { if (hovers[0] || hovers[1]) { hovers[0] = hovers[1] = null; reticles.forEach(r => (r.visible = false)); refreshHighlight(); } return; }
     for (const [i, g] of grabs) {
       if (i === 'mouse') continue;
       if (g.mode === 'near') interact.moveGrab(g.sess, grabPoint(i, pt));
@@ -129,13 +137,41 @@ export function createInput({ renderer, camera, classroom, interact, haptics, en
           if (t && enabled(t) && !t.userData.touchable.noPoke) { t.userData.touchable.onTouch?.(t, { hand: i }); sfx.button(); pokeCool[i] = now + 0.7; }
         }
       }
-      // 手把射線:只在指向可互動物件時出現
-      const ray = ctrls[i].getObjectByName('ray');
-      if (ray && !classroom.menu.isOpen && !isHand(i)) {
-        const r = ctrlRay(i), hit = grabs.has(i) ? null : interact.pickByRay(r.origin, r.direction);
-        ray.visible = !!hit && enabled(hit.obj); if (ray.visible) ray.scale.z = hit.distance;
-      }
+      updateRay(i);
     }
+    refreshHighlight();
+  }
+
+  // 射線外觀:一直顯示(手把與手勢都有);指到可互動物件或選單時伸到命中點、亮一點並顯示落點,否則短而淡
+  const reticles = [0, 1].map(() => {
+    const m = new THREE.Mesh(new THREE.RingGeometry(0.004, 0.007, 20), new THREE.MeshBasicMaterial({ color: '#F2EFE6', transparent: true, opacity: 0.85, depthTest: false, fog: false, side: THREE.DoubleSide }));
+    m.renderOrder = 9001; m.visible = false; m.name = 'rayReticle';   // 第一次更新時加到控制器所在的場景
+    return m;
+  });
+  const menuRc = new THREE.Raycaster(), hitP = new THREE.Vector3();
+  function updateRay(i) {
+    const line = ctrls[i].getObjectByName('ray'), ret = reticles[i];
+    if (!line) return;
+    if (!ret.parent && ctrls[i].parent) ctrls[i].parent.add(ret);
+    const r = ctrlRay(i);
+    let dist = null, normal = null;
+    if (classroom.menu.isOpen) {
+      menuRc.ray.copy(r); const h = menuRc.intersectObject(classroom.menu.panel)[0];
+      if (h) { dist = h.distance; normal = h.face?.normal; }
+      hovers[i] = null;
+    } else if (grabs.has(i)) {
+      hovers[i] = null;
+    } else {
+      const hit = interact.pickByRay(r.origin, r.direction);
+      const ok = hit && enabled(hit.obj);
+      hovers[i] = ok ? hit.obj : null;
+      if (ok) dist = hit.distance;
+    }
+    line.visible = true;
+    line.scale.z = dist ?? (isHand(i) ? RAY_IDLE * 0.6 : RAY_IDLE);
+    line.material.opacity = dist !== null ? 0.7 : 0.25;
+    ret.visible = dist !== null;
+    if (ret.visible) { hitP.copy(r.origin).addScaledVector(r.direction, dist - 0.002); ret.position.copy(hitP); ret.lookAt(r.origin); }
   }
 
   return {
@@ -143,7 +179,11 @@ export function createInput({ renderer, camera, classroom, interact, haptics, en
     /** 目前抓著東西的手(震動用);沒有就回傳 'both'。 */
     activeHand() { for (const [k, g] of grabs) if (k !== 'mouse') return g.hand; return 'both'; },
     get grabbing() { return grabs.size > 0; },
-    cancelAll() { for (const k of [...grabs.keys()]) { const g = grabs.get(k); g.sess.g.onRelease?.(); grabs.delete(k); } },
+    cancelAll() { for (const k of [...grabs.keys()]) { const g = grabs.get(k); g.sess.g.onRelease?.(); grabs.delete(k); } hovers.mouse = hovers[0] = hovers[1] = hoverObj = null; hl.clear(); },
+    /** 目前提亮的 Mesh 數(測試用)。 */
+    get highlighted() { return hl.count; },
+    /** 測試用:從任意射線挑物件(與 VR 射線同一套判定)。 */
+    pick: (origin, dir) => { const h = interact.pickByRay(origin, dir); return h && enabled(h.obj) ? h : null; },
     dispose() {
       dom.removeEventListener('pointerdown', onDown, true);
       window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', onUp);

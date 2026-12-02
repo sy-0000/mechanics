@@ -48,7 +48,7 @@ export async function createAid(ctx) {
     }
   });
   const pistonTopAtBDC = CY + (R3 - R2) + PISTON_H / 2;
-  st.add(new THREE.PlaneGeometry(0.016, RULER_LEN), { rect: rulerCell.rect, keep: 1, pos: [CX + BORE / 2 + 0.03, pistonTopAtBDC + RULER_LEN / 2 - 0.0, Z0 + 0.0255] });
+  st.add(new THREE.PlaneGeometry(0.016, RULER_LEN), { rect: rulerCell.rect, pos: [CX + BORE / 2 + 0.03, pistonTopAtBDC + RULER_LEN / 2 - 0.0, Z0 + 0.0255] });
   // 飛輪的上死點指針(固定)
   st.add(geo.box(0.004, 0.014, 0.004, 0.001), { color: N.cream, sw: 'plain', pos: [CX, CY + 0.076, Z0 - 0.02] });
   // 代號銅牌:θ(角度,藍)、x(活塞位置,綠)
@@ -109,7 +109,7 @@ export async function createAid(ctx) {
     g.fillStyle = '#C9CDD0'; g.fillRect(0, 0, w, h); g.fillStyle = '#2E2B28'; g.font = `13px ${FONT}`; g.textBaseline = 'middle';
     const pxmm = h / 160; for (let mm = 0; mm <= 160; mm++) { const y = h - mm * pxmm; const L = mm % 10 === 0 ? 18 : mm % 5 === 0 ? 12 : 6; g.fillRect(0, y - 0.5, L, 1); if (mm % 10 === 0 && mm && mm < 160) g.fillText(String(mm / 10), 21, y); }
   });
-  st.add(new THREE.PlaneGeometry(0.011, 0.16), { rect: calCell.rect, keep: 1, pos: [CAL_X, pistonTopAtBDC + 0.08, CAL_Z + 0.0022] });
+  st.add(new THREE.PlaneGeometry(0.011, 0.16), { rect: calCell.rect, pos: [CAL_X, pistonTopAtBDC + 0.08, CAL_Z + 0.0022] });
   const jaw = new THREE.Group(); jaw.position.set(CAL_X, 0, CAL_Z); root.add(jaw);
   const jb = kit.body('caliperJaw');
   jb.add(geo.box(0.02, 0.014, 0.008, 0.001), { color: N.steel, sw: 'steel' });
@@ -217,7 +217,6 @@ export async function createAid(ctx) {
   pose();
   return {
     root, defaultStage: 0, stages: ['引擎'],
-    setAdvanced() {},
     update(dt) {
       if (S.intro) { updateIntro(dt); return; }
       if (!S.held) {

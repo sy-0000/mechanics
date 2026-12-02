@@ -1,13 +1,19 @@
-// 教室 + 教具的整合核心:選單、教具載入 / 卸載、黑板三區、進階數學、任務、老師同步、vr-baked 陰影。
+// 教室 + 教具的整合核心:選單、教具載入 / 卸載、黑板三區(內容來自教室設定的 boardPages)、任務、老師同步、vr-baked 陰影。
 import * as THREE from 'three';
 import { getKit, contactShadow, FONT } from '../aids/kit.js';
 import { createInteractionManager } from '../interact.js';
 import { createInput } from './input.js';
 import { createHaptics } from '../audio/haptics.js';
 import { sfx, motorStop, applyAudioState } from '../audio/sfx.js';
-import { BOARD } from '../teach/boardContent.js';
+import DEFAULT_CLASSROOM from '../scenes/workshop/default-classroom.json';
+import { leftContent, zoneContent, pageFor, assetUrl } from './boardPages.js';
 import { MISSIONS, createMissionTracker } from '../teach/missions.js';
-import { ALL_AIDS } from '../net/protocol.js';
+import { normalizeView } from '../net/protocol.js';
+import { createWorkLoader } from '../works/loader.js';
+import { createWorksTable } from '../works/table.js';
+import { createWorksCabinet } from '../works/cabinet.js';
+import { addToTable, toggleOnTable } from '../works/arrange.js';
+import { createQuizTable, LETTERS } from '../quiz/board3d.js';
 
 export const AIDS = {
   wiper: { name: '雨刷', icon: '刷', load: () => import('../aids/wiper.js') },
@@ -18,19 +24,33 @@ export const AIDS = {
   driver: { name: '電動起子', icon: '起', load: () => import('../aids/driver.js') },
   crusher: { name: '壓罐機(彩蛋)', icon: '壓', load: () => import('../aids/crusher.js') },
 };
-const ADV_ID = '__advanced';
 
-export function createApp({ renderer, scene, camera, classroom, onProgress }) {
+export function createApp({ renderer, scene, camera, classroom, onProgress, onAnswer, config: config0 = DEFAULT_CLASSROOM, assetBase: assetBase0 = '/files/boards/', worksBase = '/files/works/', works = new Map() }) {
+  // 教室設定可以在上課中更新(老師存檔 → configVersion + 1 → setConfig);works 是同一個 Map,內容就地更新
+  let config = config0, assetBase = assetBase0;
   const kit = getKit();
   const interact = createInteractionManager();
   const haptics = createHaptics(renderer);
   const anchor = classroom.anchors.teachingAid;
 
-  const G = { mode: 'free', paused: false, advanced: false, current: null, currentId: null, prevId: null, busy: false, stage: null, viewSeq: 0 };
+  const G = { mode: 'free', paused: false, workIds: [], current: null, currentId: null, prevId: null, busy: false, stage: null, viewSeq: 0 };
   const missions = createMissionTracker({ onComplete: (aid, m, key) => onMission(aid, m, key) });
 
   // 教具互動在暫停時停用
   const input = createInput({ renderer, camera, classroom, interact, haptics, enabled: () => !G.paused });
+
+  // ---------------- 作品:中央桌(精細版)與作品櫃(簡化版) ----------------
+  const loader = createWorkLoader({ worksBase });
+  const table = createWorksTable({ anchor, loader, catalog: works });
+  const cabinet = createWorksCabinet({
+    anchor: classroom.anchors.cabinet, loader, catalog: works,
+    setDecor: on => classroom.setDecorWorks?.(on),
+    // 在作品櫃前用射線點櫃子上的作品 → 出現在中央桌(最多 4 件,超過時取代最早的)
+    onPick: id => { if (G.mode === 'free' && !G.quiz && classroom.views.current === 'gallery') { showWorks(addToTable(G.workIds, id)); sfx.button(); } else sfx.limit(); },
+  });
+  // 進教室時:先載入櫃子的簡化版,接著在背景下載展示組的精細版(規格 8.5)
+  const loadCabinet = () => cabinet.show(config.cabinet ?? []).then(() => { ctx.refreshInteract(); return loader.preload((config.showcase ?? []).flat().filter(id => works.has(id)).map(id => [id, 'full'])); });
+  const ready = loadCabinet();
 
   // ---------------- 共用 ctx(傳給每個教具) ----------------
   const ctx = {
@@ -38,30 +58,43 @@ export function createApp({ renderer, scene, camera, classroom, onProgress }) {
     isPaused: () => G.paused,
     feel: (kind, scale) => haptics.pulse(input.activeHand(), kind, scale),
     feelBoth: (kind, scale) => haptics.pulse('both', kind, scale),
-    refreshInteract: () => interact.refresh([anchor, ...eggTargets]),
+    refreshInteract: () => interact.refresh([anchor, ...eggTargets(), cabinet.root]),
     missionDone: key => missions.isDone(key),
     get from() { return G.prevId; },
-    get advanced() { return G.advanced; },
   };
 
   // ---------------- 選單 ----------------
-  function menuItems() {
-    return [
-      ...ALL_AIDS.map(id => ({ id, name: AIDS[id].name, icon: AIDS[id].icon })),
-      { id: ADV_ID, name: G.advanced ? '進階數學:關閉' : '進階數學:開啟', icon: '∑' },
-    ];
-  }
-  classroom.menu.setItems(menuItems());
+  // 選單 = 教室設定的教具清單(順序照設定)
+  let aidList = config.aids.filter(id => AIDS[id]);
+  // 作品櫃子選單:縮圖清單,點一下上桌 / 拿下來(最多 4 件)
+  const cabinetIds = () => (config.cabinet ?? []).filter(id => works.has(id));
+  const rootMenu = () => [
+    ...aidList.map(id => ({ id, name: AIDS[id].name, icon: AIDS[id].icon })),
+    ...(cabinetIds().length ? [{ id: '__works', name: '作品櫃', icon: '櫃', keepOpen: true }] : []),
+  ];
+  const worksMenu = () => [
+    { id: '__back', name: '‹ 返回', icon: '‹', keepOpen: true, hideFixed: true },
+    ...cabinetIds().map(id => ({ id: `work:${id}`, name: works.get(id).title, icon: loader.url(id, 'thumb'), keepOpen: true, checked: G.workIds.includes(id) })),
+    { id: '__clearTable', name: '清空桌面', icon: '空', keepOpen: true },
+  ];
+  let menuPage = 'root';
+  const setMenu = page => { menuPage = page; classroom.menu.setItems(page === 'works' ? worksMenu() : rootMenu()); };
   classroom.menu.onSelect(id => {
-    if (id === ADV_ID) { if (G.mode === 'free') setAdvanced(!G.advanced); else sfx.limit(); return; }
-    if (G.mode !== 'free') { sfx.limit(); return; }  // 跟隨 / 暫停模式由老師決定教具
+    if (id === '__works') return setMenu('works');
+    if (id === '__back') return setMenu('root');
+    if (G.mode !== 'free' || G.quiz) { sfx.limit(); return; }  // 跟隨 / 暫停 / 測驗中由老師決定桌上放什麼
+    if (id === '__clearTable') { showWorks([]); return; }
+    if (id.startsWith('work:')) { showWorks(toggleOnTable(G.workIds, id.slice(5))); return; }
     select(id);
   });
+  setMenu('root');
 
   // ---------------- 彩蛋入口:教室桌邊的肘節夾鉗與鐵罐 ----------------
-  const eggTargets = [classroom.anchors.toggleEgg, ...classroom.anchors.cans].filter(Boolean);
-  for (const t of eggTargets) {
-    t.traverse(o => { if (o.isMesh) o.userData.touchable = { onTouch: () => { if (G.mode === 'free' && G.currentId !== 'crusher') select('crusher'); } }; });
+  // 教室設定沒有壓罐機時,夾鉗與鐵罐不當入口
+  const allEggs = [classroom.anchors.toggleEgg, ...classroom.anchors.cans].filter(Boolean);
+  const eggTargets = () => (aidList.includes('crusher') ? allEggs : []);
+  for (const t of allEggs) {
+    t.traverse(o => { if (o.isMesh) o.userData.touchable = { onTouch: () => { if (G.mode === 'free' && !G.quiz && aidList.includes('crusher') && G.currentId !== 'crusher') select('crusher'); } }; });
   }
 
   // ---------------- 「請看老師」木牌(暫停模式時從桌前升起) ----------------
@@ -91,8 +124,8 @@ export function createApp({ renderer, scene, camera, classroom, onProgress }) {
     draw();
     const W = 0.15, H = W * cell.h / cell.w;
     const b = kit.body('missionCard');
-    b.add(new THREE.PlaneGeometry(W, H), { rect: cell.rect, color: '#ffffff', keep: 1 });
-    b.add(new THREE.BoxGeometry(W + 0.008, H + 0.008, 0.003), { color: '#B9A98C', sw: 'wood', pos: [0, 0, -0.0018], keep: 1 });
+    b.add(new THREE.PlaneGeometry(W, H), { rect: cell.rect, color: '#ffffff' });
+    b.add(new THREE.BoxGeometry(W + 0.008, H + 0.008, 0.003), { color: '#B9A98C', sw: 'wood', pos: [0, 0, -0.0018] });
     const mesh = b.build({ cast: false });
     mesh.rotation.x = -Math.PI / 2 + 0.25; mesh.position.set(-0.315, 0.012, 0.31); mesh.rotation.z = 0.12;
     return { mesh, draw };
@@ -102,14 +135,14 @@ export function createApp({ renderer, scene, camera, classroom, onProgress }) {
   const shadow = contactShadow(0.7, 0.55);
   anchor.add(shadow);
   async function select(id, { stage } = {}) {
-    if (!AIDS[id] || G.busy) return;
+    if (!aidList.includes(id) || G.busy) return;
+    if (G.workIds.length) { input.cancelAll(); table.clear(); G.workIds = []; if (menuPage === 'works') setMenu('works'); }
     if (G.currentId === id && G.current) { if (stage !== undefined) setStage(stage); return; }
     G.busy = true;
     try {
       const prev = G.currentId;
       unload();
       G.prevId = prev;
-      classroom.board.clearZones(['center', 'right']);
       const mod = await AIDS[id].load();
       const aid = await mod.createAid(ctx);
       aid.root.name = `aid:${id}`;
@@ -118,15 +151,8 @@ export function createApp({ renderer, scene, camera, classroom, onProgress }) {
       G.current = aid; G.currentId = id;
       missions.resetMemory(id);
       setStage(stage ?? aid.defaultStage ?? 0);
-      aid.setAdvanced?.(G.advanced);
-      // 擦完中右區後寫入新內容(clearZones 的擦拭約 0.32 秒)
-      setTimeout(() => {
-        if (G.currentId !== id) return;
-        lastValues = '';
-        pushValues(true);
-        classroom.board.setZone('center', BOARD[id].center);
-        if (G.advanced) classroom.board.setZone('right', BOARD[id].right);
-      }, 350);
+      // 老師沒有指定黑板頁時:有同 id 的頁就翻到那一頁,沒有就保留目前這頁
+      if (!G.teacherPage && pageFor(config, id)) showPage(id);
       // 彩蛋:教室桌邊的三個空鐵罐「搬」到壓罐機上
       classroom.anchors.cans?.forEach(c => (c.visible = id !== 'crusher'));
       ctx.refreshInteract();
@@ -154,13 +180,51 @@ export function createApp({ renderer, scene, camera, classroom, onProgress }) {
   }
   function setStage(i) { G.stage = i; G.current?.setStage?.(i); }
 
-  // ---------------- 進階數學 ----------------
-  function setAdvanced(on) {
-    G.advanced = !!on;
-    kit.setBlueprint(G.advanced);
-    G.current?.setAdvanced?.(G.advanced);
-    if (G.currentId) classroom.board.setAdvanced(G.advanced, BOARD[G.currentId].right);
-    classroom.menu.setItems(menuItems());
+  /** 中央桌改放作品(0–4 件,精細版)。會先卸載教具;空陣列 = 空桌。 */
+  async function showWorks(list) {
+    const want = list.filter(id => works.has(id)).slice(0, 4);
+    if (G.current) { unload(); classroom.anchors.cans?.forEach(c => (c.visible = true)); }
+    input.cancelAll();
+    G.workIds = want;
+    if (menuPage === 'works') setMenu('works');
+    const shown = await table.show(want);
+    if (G.workIds === want) G.workIds = shown;
+    ctx.refreshInteract();
+    onProgress?.();
+    return shown;
+  }
+
+  // ---------------- 黑板頁 ----------------
+  /** 翻到某一頁:三區各自擦掉再寫(左塊主題、中右區文字或圖片、null 留白)。回傳是否有這頁。 */
+  function showPage(pageId) {
+    const page = pageFor(config, pageId);
+    if (!page) return false;
+    if (G.pageId === pageId) return true;
+    G.pageId = pageId;
+    const b = classroom.board;
+    b.setZone('left', leftContent(page.left));
+    for (const z of ['center', 'right']) {
+      const part = page[z];
+      if (part?.type === 'image') {
+        b.clearZones([z]);                                    // 先擦掉,圖片載好再貼上
+        loadImage(part.asset).then(image => { if (G.pageId === pageId) b.setZone(z, { image }); })
+          .catch(() => { if (G.pageId === pageId) b.setZone(z, { lines: [{ text: '(圖片無法載入)', chalk: 'white' }] }); });
+      } else {
+        const c = zoneContent(part); if (c) b.setZone(z, c); else b.clearZones([z]);
+      }
+    }
+    return true;
+  }
+  const images = new Map();   // 黑板圖片快取(asset → Promise<ImageBitmap>)
+  function loadImage(asset) {
+    if (!images.has(asset)) {
+      const url = assetUrl(assetBase, asset);
+      const p = url ? fetch(url).then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.blob(); }).then(bl => createImageBitmap(bl))
+        : Promise.reject(new Error('bad asset'));
+      p.catch(() => images.delete(asset));                    // 失敗不快取,下次翻頁再試
+      images.set(asset, p);
+    }
+    return images.get(asset);
   }
 
   // ---------------- 任務完成 ----------------
@@ -170,7 +234,7 @@ export function createApp({ renderer, scene, camera, classroom, onProgress }) {
     if (aid === G.currentId && card) {
       card.draw();
       // 蓋章動畫:黃銅小圓章從上方落到任務卡
-      const b = kit.body('stamp'); b.add(new THREE.CylinderGeometry(0.012, 0.012, 0.004, 24), { color: '#B9A27A', sw: 'steel', keep: 1 });
+      const b = kit.body('stamp'); b.add(new THREE.CylinderGeometry(0.012, 0.012, 0.004, 24), { color: '#B9A27A', sw: 'steel' });
       const coin = b.build({ cast: false }); card.mesh.parent.add(coin);
       coin.position.copy(card.mesh.position).add(new THREE.Vector3(-0.055, 0.12, 0.0));
       stamps.push({ coin, t: 0, y0: coin.position.y, y1: card.mesh.position.y + 0.01 });
@@ -186,13 +250,13 @@ export function createApp({ renderer, scene, camera, classroom, onProgress }) {
     shadow.visible = false; shadow.material.opacity = 0;
   }
   function updateShadows(dt) {
-    if (classroom.quality !== 'vr-baked' || !G.current) { if (csActive || saved) restoreShadowCasting(); return; }
-    const moving = !!G.current.moving?.();
+    if (classroom.quality !== 'vr-baked' || (!G.current && !G.workIds.length)) { if (csActive || saved) restoreShadowCasting(); return; }
+    const moving = !!G.current?.moving?.() || table.moving;
     if (moving) {
       stillT = 0;
       if (!csActive) {
         csActive = true; saved = new Map();
-        G.current.root.traverse(o => { if (o.isMesh) { saved.set(o, o.castShadow); o.castShadow = false; } });
+        (G.current?.root ?? table.root).traverse(o => { if (o.isMesh) { saved.set(o, o.castShadow); o.castShadow = false; } });
         classroom.refreshShadows();                 // 凍結的陰影圖先拿掉教具的舊影子,改用接觸陰影
       }
     } else if (csActive && (stillT += dt) > 0.5) {
@@ -202,43 +266,110 @@ export function createApp({ renderer, scene, camera, classroom, onProgress }) {
     shadow.material.opacity = THREE.MathUtils.damp(shadow.material.opacity, csActive ? 0.75 : 0, 10, dt);
   }
 
-  // ---------------- 即時數值(每 0.25 秒檢查,數值沒變就不送;教室每秒最多套用一次) ----------------
-  let lastValues = '', valueT = 0;
-  function pushValues(force) {
-    const v = G.current?.values?.(); if (!v) return;
-    const s = JSON.stringify(v);
-    if (force || s !== lastValues) { lastValues = s; classroom.board.updateValues(v); }
+  // ---------------- 老師同步(伺服器狀態) ----------------
+  // ---------------- 測驗(規格 9):中央桌換成題目牌 + 選項牌,黑板中區題目、右區已作答人數 ----------------
+  let quizTable = null, quizProgress = null;
+  function quizBoard() {
+    const q = G.quiz; if (!q?.question) return;
+    classroom.board.setZone('center', { title: q.question.q, lines: q.question.choices.map((c, i) => ({ text: `${LETTERS[i]}  ${c}`, chalk: q.reveal && q.correct === i ? 'yellow' : 'white' })) });
+    quizRight();
+  }
+  function quizRight() {
+    const q = G.quiz; if (!q) return;
+    const p = quizProgress?.questionId === q.questionId ? quizProgress : null;
+    const lines = [{ text: '已作答', chalk: 'white' }, { text: p ? `${p.answered} / ${p.total}` : '…', chalk: 'white' }];
+    if (q.reveal) lines.unshift({ text: `答案:${LETTERS[q.correct]}`, chalk: 'yellow' });
+    classroom.board.setZone('right', { lines });
+  }
+  function enterQuiz(q) {
+    const first = !G.quiz, newQuestion = !G.quiz || G.quiz.questionId !== q.questionId || G.quiz.reveal !== q.reveal;
+    if (first) {
+      if (G.current) { unload(); classroom.anchors.cans?.forEach(c => (c.visible = true)); }
+      if (G.workIds.length) { input.cancelAll(); table.clear(); G.workIds = []; }
+      quizTable = createQuizTable({ onAnswer: (qid, choice) => { sfx.button(); onAnswer?.(qid, choice); } });
+      anchor.add(quizTable.root);
+    }
+    G.quiz = q;
+    quizTable.set(q);
+    if (newQuestion) quizBoard();
+    classroom.menu.setLocked?.(true);
+    ctx.refreshInteract();
+  }
+  function exitQuiz() {
+    if (!G.quiz) return;
+    input.cancelAll();
+    anchor.remove(quizTable.root); quizTable.dispose(); quizTable = null;
+    G.quiz = null; quizProgress = null;
+    const cur = G.pageId; G.pageId = null;                 // 黑板回到原本的頁
+    showPage([G.teacherPage, cur, config.boardPages[0].id].find(id => id && pageFor(config, id)));
+    classroom.menu.setLocked?.(G.mode !== 'free');
+    ctx.refreshInteract();
   }
 
-  // ---------------- 老師同步(伺服器狀態) ----------------
   function applyServerState(s) {
     if (s.t === 'recenter') { classroom.views.goTo(classroom.views.current); return; }
+    if (s.t === 'quizProgress') { quizProgress = s; if (G.quiz) quizRight(); return; }
+    if (s.t === 'myAnswer') { quizTable?.mark(s.questionId, s.choice); return; }
+    if (s.t && s.t !== 'state') return;
     G.mode = s.mode ?? 'free';
     G.paused = G.mode === 'pause';
+    classroom.menu.setLocked?.(G.mode !== 'free' || !!G.quiz);   // 跟隨 / 暫停 / 測驗中:選單的教具變灰
     pauseSign.userData.raise(G.paused);
     if (G.paused) { input.cancelAll(); }
     applyAudioState(s.volume ?? 0.8, !!s.muted);
-    if (G.mode !== 'free') {
-      if (s.level && s.level !== G.currentId) select(s.level, { stage: s.stage });
-      else if (s.stage !== undefined && s.stage !== G.stage) setStage(s.stage);
-      if (s.advanced !== undefined && !!s.advanced !== G.advanced) setAdvanced(s.advanced);
+    // 黑板頁:老師切頁時全員同步(自由模式也一樣,學生不能自己翻頁);老師指定後,換教具不再自動翻頁
+    if (s.boardPage !== undefined) {
+      G.teacherPage = s.boardPage && pageFor(config, s.boardPage) ? s.boardPage : null;
+      if (G.teacherPage) showPage(G.teacherPage);
+    }
+    // 測驗:不論模式,老師開始測驗就全班進入(規格 6.1:只有老師能切換)
+    if (s.table?.kind === 'quiz' && s.quiz?.question) enterQuiz(s.quiz);
+    else if (G.quiz) exitQuiz();
+    if (G.mode !== 'free' && s.table && s.table.kind !== 'quiz') {
+      // 規格 13.1 的中央桌狀態(P5 起由伺服器送)
+      const t = s.table;
+      if (t.kind === 'works') { const l = (t.works ?? []).slice(0, 4); if (l.join() !== G.workIds.join()) showWorks(l); }
+      else if (t.kind === 'aid' && t.aid && t.aid !== G.currentId) select(t.aid, { stage: t.stage });
+      else if (t.kind === 'empty' && (G.current || G.workIds.length)) { if (G.current) { unload(); classroom.board.clearZones(['center', 'right']); G.pageId = null; } showWorks([]); }
+      if (t.kind === 'aid' && t.aid === G.currentId && t.stage !== undefined && t.stage !== G.stage) setStage(t.stage);
     }
     if (s.viewSeq !== undefined && s.viewSeq !== G.viewSeq) {
-      const first = G.viewSeq === 0 && s.view === 'bench';
+      const view = normalizeView(s.viewpoint ?? s.view);
+      const first = G.viewSeq === 0 && view === 'seat';
       G.viewSeq = s.viewSeq;
-      if (!first && (s.view === 'board' || s.view === 'bench')) classroom.views.goTo(s.view);
+      if (!first && view) classroom.views.goTo(view);
     }
+  }
+
+  // ---------------- 上課中更新教室設定(規格 13.1 configVersion) ----------------
+  /** 套用新的教室設定:選單、黑板、作品櫃、作品資料。不重新載入頁面(VR 不會被踢出)。 */
+  function setConfig({ config: next, works: nextWorks, assetBase: nextAssets }) {
+    config = next;
+    if (nextAssets) assetBase = nextAssets;
+    if (nextWorks) { works.clear(); for (const [k, v] of nextWorks) works.set(k, v); }
+    aidList = config.aids.filter(id => AIDS[id]);
+    // 目前的教具不在新清單 → 卸載;桌上作品只留還有資料的
+    if (G.currentId && !aidList.includes(G.currentId)) { unload(); G.pageId = null; classroom.board.clearZones(['center', 'right']); }
+    if (G.workIds.some(id => !works.has(id))) showWorks(G.workIds.filter(id => works.has(id)));
+    setMenu(menuPage);
+    // 黑板:老師指定的頁 → 目前的頁 → 目前教具的同名頁 → 第一頁(都重畫一次,內容可能改了)
+    if (G.teacherPage && !pageFor(config, G.teacherPage)) G.teacherPage = null;
+    const cur = G.pageId;
+    G.pageId = null;
+    showPage([G.teacherPage, cur, G.currentId, config.boardPages[0].id].find(id => id && pageFor(config, id)));
+    ctx.refreshInteract();
+    return loadCabinet();
   }
 
   // ---------------- 每幀 ----------------
   function update(dt, now) {
-    kit.update(dt);
     input.update(now);
     pauseSign.userData.update(dt);
+    if (!G.paused) table.update(dt);
+    quizTable?.update(dt);
     if (G.current) {
       if (!G.paused) G.current.update(dt);
       missions.feed(G.currentId, G.current.snapshot?.(), dt);
-      if ((valueT += dt) >= 0.25) { valueT = 0; pushValues(false); }
     }
     for (let i = stamps.length - 1; i >= 0; i--) {
       const s = stamps[i]; s.t += dt * 2.5;
@@ -250,7 +381,7 @@ export function createApp({ renderer, scene, camera, classroom, onProgress }) {
   }
 
   return {
-    select, unload: () => { unload(); classroom.board.clearZones(['center', 'right']); }, setStage, setAdvanced, update, applyServerState, interact, input, kit, missions,
+    select, unload: () => { unload(); G.pageId = null; classroom.board.clearZones(['center', 'right']); }, setStage, showPage, showWorks, setConfig, get quizTable() { return quizTable; }, get config() { return config; }, get aids() { return aidList; }, table, cabinet, loader, ready, update, applyServerState, interact, input, kit, missions,
     get state() { return G; },
     get current() { return G.current; },
     badges: () => missions.list(),

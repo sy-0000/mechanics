@@ -1,211 +1,282 @@
-// 老師控場頁(DOM 介面)。
-import { decode, teacher, ALL_AIDS } from '../net/protocol.js';
+// 老師頁(規格 v3 第 14 節)。P5 先做:登入 / 註冊、我的教室(建立、匯入、匯出、換代碼、刪除)、上課控場。
+// 教室編輯器(黑板、作品櫃、測驗、名冊)、待核准作品、測驗結果在 P9。
+import { decode, teacher as T, MAX_SERVER_MESSAGE_BYTES } from '../net/protocol.js';
+const LETTERS = ['A', 'B', 'C', 'D'];
 import { BADGES } from '../teach/missions.js';
+import { api, esc, downloadJson, STYLE } from './common.js';
+import { preview, author } from './worksUi.js';
+import { editClassroom, EDITOR_STYLE } from './editor.js';
 
-const LEVEL_LABELS = { wiper: '雨刷', engine: '引擎', gears: '齒輪', bike: '腳踏車', clock: '時鐘', driver: '電動起子', crusher: '壓罐機(彩蛋)' };
-// 老師帶的步驟(stage 編號與教具模組一致)
-const STAGE_LABELS = {
-  wiper: [['① 結構', 0], ['② 機構', 1], ['③ 機器', 2]],
-  gears: [['① 問題', 0], ['② 弧長', 1], ['③ 力矩', 2], ['④ 取捨', 3]],
-};
-const DEMOS = { gears: [['摩擦輪示範', 10], ['惰輪示範', 11]] };
+const AID_NAMES = { wiper: '雨刷', engine: '引擎', gears: '齒輪', bike: '腳踏車', clock: '時鐘', driver: '電動起子', crusher: '壓罐機(彩蛋)' };
+const MODE_NAMES = { free: '自由探索', follow: '全班跟隨', pause: '暫停(請看老師)' };
+const BADGE = Object.fromEntries(BADGES.map(b => [b.id, b]));
+const VIEW_NAMES = { seat: '回到座位', board: '到黑板前', gallery: '到作品櫃前' };
 
-const style = document.createElement('style');
-style.textContent = `
-  @font-face { font-family: "WorkshopTC"; src: url("${import.meta.env.BASE_URL}fonts/noto-tc-subset.woff2") format("woff2"); }
-  * { margin: 0; box-sizing: border-box; font-family: "WorkshopTC", "Noto Sans TC", system-ui, sans-serif; }
-  body { background: #FEFDF5; color: #5A3A28; padding: 16px; font-size: 18px; }
-  h1 { font-size: 1.5rem; margin-bottom: 12px; }
-  .card { background: #FFFDF2; border: 2px solid #E3D5B8; border-radius: 14px; padding: 16px; margin-bottom: 14px; }
-  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-  button { font-size: 1.15rem; padding: 10px 18px; border-radius: 10px; border: 2px solid #C8B795;
-           background: #FFF8EC; color: #5A3A28; cursor: pointer; }
-  button.primary { background: #C08054; border-color: #C08054; color: #FFF8EC; }
-  button.active { background: #75A17B; border-color: #75A17B; color: #FFF8EC; }
-  button.danger { background: #B5443C; border-color: #B5443C; color: #FFF8EC; }
-  input { font-size: 1.15rem; padding: 10px 12px; border: 2px solid #C8B795; border-radius: 10px;
-          background: #FFFDF2; color: #5A3A28; }
-  table { width: 100%; border-collapse: collapse; font-size: 1.05rem; }
-  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #E3D5B8; }
-  td.name { cursor: pointer; text-decoration: underline dotted; }
-  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
-  .on { background: #75A17B; } .off { background: #C8B795; }
-  .badgewall { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
-  .student { border: 2px solid #E3D5B8; border-radius: 12px; padding: 10px; }
-  .student h3 { font-size: 1.1rem; margin-bottom: 6px; }
-  .coin { display: inline-block; background: #B8923E; color: #4A3312; border-radius: 50%;
-          width: 40px; height: 40px; line-height: 40px; text-align: center; margin: 2px; font-size: 1.05rem; }
-  .coin.dim { background: #EAE0C8; color: #BBA87E; }
-  label.inline { display: flex; gap: 8px; align-items: center; font-size: 1.05rem; }
-  #volume { width: 140px; }
-  .hint { color: #8a6a4e; font-size: 0.95rem; }
-`;
-document.head.appendChild(style);
+document.head.appendChild(Object.assign(document.createElement('style'), { textContent: STYLE + EDITOR_STYLE + `
+  .works { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+  .work { border: 2px solid #E3D5B8; border-radius: 12px; padding: 8px; background: #FFFDF2; display: flex; flex-direction: column; gap: 4px; }
+  .work.on { border-color: #4E7A5A; background: #F1F7EF; }
+  .work img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; background: #EDE7DA; cursor: zoom-in; }
+  .modal { position: fixed; inset: 0; background: rgba(40,30,20,.55); display: flex; align-items: center; justify-content: center; z-index: 20; }
+  .modal .card { width: min(560px, 94vw); }
+  .modal canvas { width: 100%; aspect-ratio: 1; border-radius: 10px; touch-action: none; display: block; }
+` }));
+const app = document.createElement('main'); document.body.appendChild(app);
+let me = null;
 
-const app = document.createElement('div');
-document.body.appendChild(app);
-
-let ws = null;
-let state = null;
-let roster = [];
-let confirmClear = false;
-
-function login() {
-  app.innerHTML = `
-    <h1>老師控場</h1>
-    <div class="card row">
-      <input id="room" placeholder="房間碼" value="${localStorage.getItem('tk-room') || ''}">
-      <input id="pin" type="password" placeholder="PIN">
-      <button class="primary" id="go">登入</button>
-      <span class="hint" id="err"></span>
-    </div>`;
-  app.querySelector('#go').onclick = connect;
-  app.querySelector('#pin').addEventListener('keydown', (e) => { if (e.key === 'Enter') connect(); });
+start();
+async function start() {
+  const r = await api('GET', '/api/auth/me');
+  if (r.ok) { me = r.data.teacher; return home(); }
+  loginView();
 }
 
-function connect() {
-  const room = app.querySelector('#room').value.trim().toLowerCase();
-  const pin = app.querySelector('#pin').value;
-  const err = app.querySelector('#err');
-  if (!room || !pin) { err.textContent = '請輸入房間碼與 PIN'; return; }
-  localStorage.setItem('tk-room', room);
-  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-  ws = new WebSocket(`${proto}://${location.host}/ws?room=${encodeURIComponent(room)}&role=teacher`);
-  ws.onopen = () => ws.send(teacher.hello(pin));
-  ws.onmessage = (ev) => {
-    const { ok, msg } = decode(ev.data);
-    if (!ok) return;
-    if (msg.t === 'error') { err.textContent = 'PIN 錯誤'; return; }
-    if (msg.t === 'state') { state = msg; render(); }
-    if (msg.t === 'roster') { roster = msg.roster; render(); }
-    if (msg.t === 'export') downloadCSV(msg.csv);
-  };
-  ws.onclose = () => {
-    if (state) { state = null; login(); }
+// ---------------- 登入 / 註冊 ----------------
+function loginView(mode = 'login', msg = '') {
+  const reg = mode === 'register';
+  app.innerHTML = `
+    <h1>老師登入</h1>
+    <form class="card col" id="f" autocomplete="on">
+      ${reg ? '<label>邀請碼<input name="invite" maxlength="8" required autocomplete="off" style="text-transform:uppercase"></label>' : ''}
+      <label>帳號<input name="username" required autocomplete="username" pattern="[a-zA-Z0-9_]{3,20}" title="3–20 個英文、數字或底線"></label>
+      ${reg ? '<label>顯示名稱(學生看得到)<input name="displayName" maxlength="20" required></label>' : ''}
+      <label>密碼<input name="password" type="password" required minlength="8" autocomplete="${reg ? 'new-password' : 'current-password'}"></label>
+      <div class="row"><button class="primary">${reg ? '註冊' : '登入'}</button>
+        <a href="#" id="switch">${reg ? '已經有帳號?登入' : '第一次使用?用邀請碼註冊'}</a></div>
+      <p class="err" id="err">${esc(msg)}</p>
+    </form>`;
+  app.querySelector('#switch').onclick = e => { e.preventDefault(); loginView(reg ? 'login' : 'register'); };
+  app.querySelector('#f').onsubmit = async e => {
+    e.preventDefault();
+    const body = Object.fromEntries(new FormData(e.target));
+    const r = await api('POST', reg ? '/api/teachers/register' : '/api/auth/login', body);
+    if (!r.ok) { app.querySelector('#err').textContent = r.data?.message ?? '登入失敗'; return; }
+    me = r.data.teacher; home();
   };
 }
 
-function cmd(partial) { ws?.send(teacher.cmd(partial)); }
-
-function render() {
-  if (!state) return;
-  const lv = state.level || 'wiper';
-  const stages = STAGE_LABELS[lv] || [];
-  const demos = DEMOS[lv] || [];
+// ---------------- 我的教室 ----------------
+async function home(msg = '') {
+  const r = await api('GET', '/api/classrooms');
+  if (r.status === 401) return loginView();
+  const list = r.data.classrooms;
   app.innerHTML = `
-    <h1>老師控場 <span class="hint">房間 ${localStorage.getItem('tk-room')} · 在線 ${roster.filter((r) => r.online).length} 人</span></h1>
-    <div class="card row" id="modes">
-      ${['free', 'follow', 'pause'].map((m) => `
-        <button data-mode="${m}" class="${state.mode === m ? 'active' : ''}">
-          ${{ free: '自由探索', follow: '全班跟隨', pause: '暫停(請看老師)' }[m]}
-        </button>`).join('')}
-      <span style="flex:1"></span>
-      <button id="recenter">全員重新定位</button>
+    <header class="row"><h1>我的教室</h1><span class="grow"></span>
+      <span class="hint">${esc(me.displayName)}(${esc(me.username)})</span><button id="logout">登出</button></header>
+    <div class="row">
+      <button class="primary" id="create" ${list.length >= r.data.max ? 'disabled' : ''}>建立教室</button>
+      <button id="library">作品庫</button>
+      <label class="button">匯入 classroom.json<input type="file" id="import" accept=".json,application/json" hidden></label>
+      <span class="hint">${list.length} / ${r.data.max} 間</span>
     </div>
-    <div class="card row" id="levels">
-      ${ALL_AIDS.map((l) => `
-        <button data-level="${l}" class="${lv === l ? 'active' : ''}">${LEVEL_LABELS[l]}</button>`).join('')}
-      <span style="width:16px"></span>
-      ${stages.map(([s, i]) => `
-        <button data-stage="${i}" class="${(state.stage ?? 0) === i ? 'active' : ''}">${s}</button>`).join('')}
-      ${demos.map(([name, id]) => `<button data-stage="${id}">${name}</button>`).join('')}
-    </div>
-    <div class="card row">
-      <button id="boardBtn" class="${state.view === 'board' ? 'active' : ''}">全員看黑板</button>
-      <button id="benchBtn" class="${state.view !== 'board' ? 'active' : ''}">全員回到工作桌</button>
-      <span style="width:16px"></span>
-      <button id="advBtn" class="${state.advanced ? 'active' : ''}">進階數學 ${state.advanced ? '開' : '關'}</button>
-      <span class="hint">(跟隨模式時全員同步)</span>
-      <span style="flex:1"></span>
-      <label class="inline">音量
-        <input id="volume" type="range" min="0" max="1" step="0.05" value="${state.volume ?? 0.8}">
-      </label>
-      <button id="muteBtn" class="${state.muted ? 'active' : ''}">${state.muted ? '已靜音' : '靜音'}</button>
-    </div>
-    <div class="card">
-      <div class="row" style="margin-bottom:8px">
-        <h2 style="font-size:1.2rem">名冊</h2>
-        <span style="flex:1"></span>
-        <button id="wallBtn">徽章牆檢視</button>
-        <button id="exportBtn">匯出 CSV</button>
-        <button id="clearBtn" class="${confirmClear ? 'danger' : ''}">${confirmClear ? '再按一次確認清除!' : '清除資料'}</button>
-      </div>
-      <table>
-        <thead><tr><th>名字</th><th>關卡</th><th>徽章</th><th>狀態</th></tr></thead>
-        <tbody>
-          ${roster.map((r) => `
-            <tr>
-              <td class="name" data-cid="${r.clientId}" title="點擊改名">${esc(r.name)}</td>
-              <td>${LEVEL_LABELS[r.level] || r.level}</td>
-              <td>${r.badges.length} 枚</td>
-              <td><span class="dot ${r.online ? 'on' : 'off'}"></span>${r.online ? '在線' : '離線'}</td>
-            </tr>`).join('')}
-        </tbody>
-      </table>
-    </div>
-    <div class="card" id="wall" style="display:none">
-      <h2 style="font-size:1.3rem; margin-bottom:10px">徽章牆(投影用)</h2>
-      <div class="badgewall">
-        ${roster.map((r) => `
-          <div class="student">
-            <h3>${esc(r.name)}</h3>
-            ${BADGES.map((b) => `
-              <span class="coin ${r.badges.includes(b.id) ? '' : 'dim'}" title="${LEVEL_LABELS[b.aid]}・${b.mission}|${b.name}:${b.desc}">${b.icon}</span>`).join('')}
-          </div>`).join('')}
-      </div>
+    <p class="err" id="err">${esc(msg)}</p>
+    <section class="card" id="pending" hidden></section>
+    <div class="cards">${list.map(c => `
+      <div class="card classroom" data-id="${esc(c.id)}">
+        <h2>${esc(c.title)}</h2>
+        <div class="code" title="教室代碼(給學生輸入)">${esc(c.code)}</div>
+        <p class="hint">場景:${esc(c.scene)} · 第 ${c.configVersion} 版 · ${new Date(c.updatedAt).toLocaleString('zh-TW')}</p>
+        <div class="row">
+          <button class="primary" data-act="live">上課</button>
+          <button data-act="edit">編輯</button>
+          <button data-act="cabinet">作品櫃</button>
+          <button data-act="quiz">測驗結果</button>
+          <button data-act="export">匯出</button>
+          <button data-act="code">換代碼</button>
+          <button class="danger" data-act="delete">刪除</button>
+        </div>
+      </div>`).join('') || '<p class="hint">還沒有教室。按「建立教室」會複製一份預設教室(七個教具、每個教具一頁黑板)。</p>'}
     </div>`;
-
-  // 事件
-  app.querySelectorAll('#modes [data-mode]').forEach((b) => {
-    b.onclick = () => cmd({ mode: b.dataset.mode });
-  });
-  app.querySelector('#recenter').onclick = () => ws?.send(teacher.recenter('all'));
-  app.querySelectorAll('[data-level]').forEach((b) => {
-    const def = { wiper: 1, gears: 3 }[b.dataset.level] ?? 0;
-    b.onclick = () => cmd({ level: b.dataset.level, stage: def });
-  });
-  app.querySelectorAll('[data-stage]').forEach((b) => {
-    b.onclick = () => cmd({ stage: Number(b.dataset.stage) });
-  });
-  app.querySelector('#boardBtn').onclick = () => cmd({ view: 'board' });
-  app.querySelector('#benchBtn').onclick = () => cmd({ view: 'bench' });
-  app.querySelector('#advBtn').onclick = () => cmd({ advanced: !state.advanced });
-  app.querySelector('#volume').oninput = (e) => cmd({ volume: Number(e.target.value) });
-  app.querySelector('#muteBtn').onclick = () => cmd({ muted: !state.muted });
-  app.querySelector('#wallBtn').onclick = () => {
-    const w = app.querySelector('#wall');
-    w.style.display = w.style.display === 'none' ? 'block' : 'none';
+  const err = m => (app.querySelector('#err').textContent = m);
+  app.querySelector('#logout').onclick = async () => { await api('POST', '/api/auth/logout'); me = null; loginView(); };
+  app.querySelector('#create').onclick = async () => { const x = await api('POST', '/api/classrooms', {}); x.ok ? home() : err(x.data.message); };
+  app.querySelector('#import').onchange = async e => {
+    const f = e.target.files[0]; if (!f) return;
+    let config; try { config = JSON.parse(await f.text()); } catch { return err('不是有效的 JSON 檔'); }
+    const x = await api('POST', '/api/classrooms', { config });
+    if (x.ok) return home();
+    err(`${x.data.message}${x.data.errors ? ':' + x.data.errors.slice(0, 5).map(e => `${e.path} ${e.msg}`).join(';') : ''}`);
   };
-  app.querySelector('#exportBtn').onclick = () => ws?.send(teacher.export());
-  app.querySelector('#clearBtn').onclick = () => {
-    if (confirmClear) {
-      ws?.send(teacher.clear());
-      confirmClear = false;
-    } else {
-      confirmClear = true;
-      setTimeout(() => { confirmClear = false; render(); }, 4000);
-    }
-    render();
-  };
-  app.querySelectorAll('td.name').forEach((td) => {
-    td.onclick = () => {
-      const name = prompt('新名字(最長 12 字):', td.textContent);
-      if (name) ws?.send(teacher.rename(td.dataset.cid, name));
+  pendingSection();
+  app.querySelector('#library').onclick = () => worksLibrary();
+  for (const card of app.querySelectorAll('.classroom')) {
+    const id = card.dataset.id, c = list.find(x => x.id === id);
+    card.onclick = async e => {
+      const act = e.target.dataset?.act; if (!act) return;
+      if (act === 'live') return live(id);
+      if (act === 'edit') return editClassroom(app, id, { onBack: m => home(m) });
+      if (act === 'cabinet') return editClassroom(app, id, { onBack: m => home(m), tab: 'cabinet' });
+      if (act === 'quiz') return quizResults(id);
+      if (act === 'export') { const x = await api('GET', `/api/classrooms/${id}`); if (x.ok) downloadJson(x.data.classroom.config, `classroom-${c.code}.json`); return; }
+      if (act === 'code') { if (!confirm(`換掉教室代碼 ${c.code}?舊代碼會立刻失效。`)) return; const x = await api('POST', `/api/classrooms/${id}/code`); x.ok ? home() : err(x.data.message); return; }
+      if (act === 'delete') { if (!confirm(`刪除「${c.title}」?這間教室的學生作品、黑板圖片與測驗紀錄會一起刪除,無法復原。`)) return; const x = await api('DELETE', `/api/classrooms/${id}`); x.ok ? home() : err(x.data.message); }
     };
-  });
+  }
 }
 
-function esc(s) {
-  return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+// ---------------- 上課控場 ----------------
+async function live(id) {
+  const [r, wr] = await Promise.all([api('GET', `/api/classrooms/${id}`), api('GET', '/api/works?status=approved')]);
+  if (!r.ok) return home(r.data.message);
+  const room = r.data.classroom, cfg = room.config;
+  const works = new Map((wr.data.works ?? []).map(w => [w.id, w]));
+  let state = null, roster = [], ws = null, closedByUs = false, stats = null, note2 = '', pick = [];
+  const thumb = wid => `<img alt="" src="/files/works/${esc(wid)}/thumb.webp" style="width:44px;height:44px;border-radius:6px;object-fit:cover;vertical-align:middle;background:#EDE7DA">`;
+  /** 名冊:教室設定的名冊(還沒進來的也列出)+ 線上的學生。 */
+  const fullRoster = () => {
+    const m = new Map((cfg.roster ?? []).map(x => [x.seat, { seat: x.seat, name: x.name, online: false, aid: '', badges: [], absent: true }]));
+    roster.forEach((x, i) => m.set(x.seat ?? `x${i}`, { ...m.get(x.seat), ...x, name: m.get(x.seat)?.name || x.name || '', absent: false }));   // 有名冊時名字以名冊為準
+    return [...m.values()].sort((a, b) => (a.seat ?? 99) - (b.seat ?? 99));
+  };
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  function connect() {
+    ws = new WebSocket(`${proto}://${location.host}/ws?code=${encodeURIComponent(room.code)}&role=teacher`);
+    ws.onmessage = ev => {
+      const { ok, msg } = decode(ev.data, MAX_SERVER_MESSAGE_BYTES); if (!ok) return;
+      if (msg.t === 'state') state = msg;
+      if (msg.t === 'roster') roster = msg.roster;
+      if (msg.t === 'quizStats') stats = msg;
+      if (msg.t === 'error') note2 = msg.reason;
+      if (msg.t === 'state' && !msg.quiz?.runId) stats = null;
+      render();
+    };
+    ws.onclose = ev => { if (closedByUs) return; state = null; render(ev.code === 4004 ? '這間教室已被刪除' : '連線中斷,3 秒後重新連線…'); if (ev.code !== 4004) setTimeout(connect, 3000); };
+  }
+  const cmd = c => ws?.readyState === 1 && ws.send(T.cmd(c));
+  const ping = setInterval(() => ws?.readyState === 1 && ws.send(T.ping()), 15000);
+
+  function render(note = '') {
+    const online = roster.filter(x => x.online).length;
+    const s = state;
+    const t = s?.table ?? { kind: 'empty' };
+    app.innerHTML = `
+      <header class="row"><button id="back">‹ 我的教室</button><h1>${esc(cfg.title)}</h1>
+        <span class="code small">${esc(room.code)}</span><span class="grow"></span><span class="hint">在線 ${online}${(cfg.roster ?? []).length ? ` / ${cfg.roster.length}` : ""} 人</span></header>
+      ${!s ? `<p class="err">${esc(note || '連線中…')}</p>` : `
+      <section class="card"><h3>模式</h3><div class="row">${Object.entries(MODE_NAMES).map(([m, n]) => `<button data-mode="${m}" class="${s.mode === m ? 'active' : ''}">${n}</button>`).join('')}</div>
+        <p class="hint">跟隨 / 暫停時,學生的中央桌與站位由老師決定;自由模式學生可以自己選教具和作品。黑板翻頁一律全班同步。</p></section>
+      <section class="card"><h3>站位(全員傳送)</h3><div class="row">${Object.entries(VIEW_NAMES).map(([v, n]) => `<button data-view="${v}" class="${s.viewpoint === v ? 'active' : ''}">${n}</button>`).join('')}
+        <span class="grow"></span><button id="recenter">全員重新定位</button></div></section>
+      <section class="card"><h3>中央桌</h3>
+        <div class="row">${cfg.aids.map(a => `<button data-aid="${a}" class="${t.kind === 'aid' && t.aid === a ? 'active' : ''}">${AID_NAMES[a] ?? a}</button>`).join('')}
+          <button data-empty class="${t.kind === 'empty' ? 'active' : ''}">空桌</button></div>
+        ${(cfg.showcase ?? []).length ? `<h3 style="margin-top:10px">展示組</h3><div class="row">${cfg.showcase.map((g, i) => `<button data-show="${i}" class="${t.kind === 'works' && t.works.join() === g.join() ? 'active' : ''}" title="${esc(g.map(w => works.get(w)?.title ?? w).join('、'))}">展示組 ${i + 1} ${g.map(thumb).join('')}</button>`).join('')}</div>` : ''}
+        ${(cfg.cabinet ?? []).length ? `<h3 style="margin-top:10px">從作品櫃選(最多 4 件)</h3><div class="row">${cfg.cabinet.map(w => `<button class="small ${pick.includes(w) ? 'active' : ''}" data-pick="${esc(w)}">${thumb(w)} ${esc(works.get(w)?.title ?? '')}</button>`).join('')}
+          <button class="primary" data-putworks ${pick.length ? '' : 'disabled'}>放上中央桌(${pick.length})</button></div>` : ''}
+        ${t.kind === 'works' ? `<p class="hint">中央桌:${t.works.map(w => esc(works.get(w)?.title ?? w)).join('、')}</p>` : ''}
+        <p class="hint">中央桌的變更在「跟隨 / 暫停」模式時套用到學生。</p></section>
+      ${quizPanel(s)}
+      <section class="card"><h3>黑板</h3><div class="row">
+        <button data-page="" class="${!s.boardPage ? 'active' : ''}">跟著教具</button>
+        ${cfg.boardPages.map(p => `<button data-page="${esc(p.id)}" class="${s.boardPage === p.id ? 'active' : ''}">${esc(p.left.title)}</button>`).join('')}</div></section>
+      <section class="card row"><label class="inline">音量 <input id="volume" type="range" min="0" max="1" step="0.05" value="${s.volume}"></label>
+        <button id="mute" class="${s.muted ? 'active' : ''}">${s.muted ? '已靜音' : '靜音'}</button>
+        <span class="hint">設定第 ${s.configVersion} 版</span></section>
+      <section class="card"><h3>名冊</h3>
+        <table><thead><tr><th>座號</th><th>名字</th><th>狀態</th><th>教具</th><th>徽章</th><th></th></tr></thead><tbody>
+        ${fullRoster().map(x => `<tr><td>${x.seat ?? '—'}</td><td>${esc(x.name)}</td><td><span class="dot ${x.online ? 'on' : 'off'}"></span>${x.online ? '上線' : x.absent ? '還沒進來' : '離線'}</td>
+          <td>${AID_NAMES[x.aid] ?? ''}</td><td>${x.badges.map(b => `<span class="coin" title="${esc(BADGE[b]?.name ?? b)}">${esc(BADGE[b]?.icon ?? '★')}</span>`).join('')}</td>
+          <td>${x.seat && !x.absent ? `<button class="small" data-kick="${x.seat}">移出</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="6" class="hint">還沒有學生進來。學生在起始頁輸入教室代碼 ' + esc(room.code) + '。</td></tr>'}
+        </tbody></table></section>`}`;
+    app.querySelector('#back').onclick = () => { closedByUs = true; clearInterval(ping); ws?.close(); home(); };
+    if (!s) return;
+    app.querySelectorAll('[data-mode]').forEach(b => (b.onclick = () => cmd({ mode: b.dataset.mode })));
+    app.querySelectorAll('[data-view]').forEach(b => (b.onclick = () => cmd({ viewpoint: b.dataset.view })));
+    app.querySelectorAll('[data-aid]').forEach(b => (b.onclick = () => cmd({ table: { kind: 'aid', aid: b.dataset.aid, stage: 0 } })));
+    app.querySelectorAll('[data-show]').forEach(b => (b.onclick = () => cmd({ table: { kind: 'works', works: cfg.showcase[Number(b.dataset.show)] } })));
+    app.querySelectorAll('[data-pick]').forEach(b => (b.onclick = () => { const w = b.dataset.pick; pick = pick.includes(w) ? pick.filter(x => x !== w) : [...pick, w].slice(-4); render(); }));
+    app.querySelector('[data-putworks]')?.addEventListener('click', () => { cmd({ table: { kind: 'works', works: pick } }); pick = []; });
+    app.querySelector('[data-empty]').onclick = () => cmd({ table: { kind: 'empty' } });
+    app.querySelectorAll('[data-page]').forEach(b => (b.onclick = () => cmd({ boardPage: b.dataset.page || null })));
+    app.querySelectorAll('[data-kick]').forEach(b => (b.onclick = () => { if (confirm(`把 ${b.dataset.kick} 號移出教室?`)) ws.send(T.kick(Number(b.dataset.kick))); }));
+    app.querySelector('#recenter').onclick = () => ws.send(T.recenter());
+    app.querySelector('#volume').onchange = e => cmd({ volume: Number(e.target.value) });
+    app.querySelector('#mute').onclick = () => cmd({ muted: !s.muted });
+    app.querySelectorAll('[data-quiz]').forEach(b => (b.onclick = () => {
+      const a = b.dataset.quiz; note2 = '';
+      if (a === 'start') ws.send(T.quizStart(Number(b.dataset.i ?? 0)));
+      if (a === 'go') ws.send(T.quizNext(Number(b.dataset.i)));
+      if (a === 'next') ws.send(T.quizNext());
+      if (a === 'reveal') ws.send(T.quizReveal());
+      if (a === 'end' && confirm('結束測驗?結果會存起來,可以在「測驗結果」匯出。')) ws.send(T.quizEnd());
+    }));
+    app.querySelector('[data-quiz-results]')?.addEventListener('click', () => { closedByUs = true; clearInterval(ping); ws?.close(); quizResults(id); });
+  }
+  /** 測驗控制(規格 9):開始 / 第 n 題 / 公布答案 / 下一題 / 結束;即時人數與各選項人數。 */
+  function quizPanel(s) {
+    const qs = cfg.quiz ?? [];
+    if (!qs.length) return '<section class="card"><h3>測驗</h3><p class="hint">這間教室還沒有題目(可以用匯入 classroom.json 加入 quiz;題目編輯器在之後的版本)。</p></section>';
+    const q = s.quiz;
+    if (!q?.runId) return `<section class="card"><h3>測驗(${qs.length} 題)</h3><div class="row">
+      <button class="primary" data-quiz="start" data-i="0">開始測驗</button>${qs.map((x, i) => `<button class="small" data-quiz="start" data-i="${i}" title="${esc(x.q)}">從第 ${i + 1} 題</button>`).join('')}
+      <span class="grow"></span><button class="small" data-quiz-results>測驗結果</button></div><p class="err">${esc(note2)}</p></section>`;
+    const st = stats?.questionId === q.questionId ? stats : null, max = Math.max(1, ...(st?.counts ?? [0]));
+    return `<section class="card"><h3>測驗中:第 ${q.index + 1} / ${q.count} 題 ${q.reveal ? '(已公布答案)' : q.open ? '(作答中)' : ''}</h3>
+      <p style="font-size:1.15rem;margin:6px 0">${esc(q.question.q)}</p>
+      <div class="col" style="max-width:none;gap:6px">${q.question.choices.map((c, i) => `<div class="row" style="gap:8px">
+        <b style="width:1.5em">${LETTERS[i]}</b><span style="width:12em">${esc(c)}${q.reveal && q.correct === i ? ' ✓' : ''}</span>
+        <span style="display:inline-block;height:18px;border-radius:4px;background:${q.reveal && q.correct === i ? '#4E7A5A' : '#C8B795'};width:${((st?.counts[i] ?? 0) / max) * 260}px"></span><span>${st?.counts[i] ?? 0} 人</span></div>`).join('')}</div>
+      <p class="hint">已作答 ${st?.answered ?? 0} / ${st?.total ?? 0}</p>
+      <div class="row">${q.reveal ? '' : '<button class="primary" data-quiz="reveal">公布答案</button>'}
+        ${q.index + 1 < q.count ? '<button data-quiz="next">下一題</button>' : ''}
+        ${Array.from({ length: q.count }, (_, i) => `<button class="small ${i === q.index ? 'active' : ''}" data-quiz="go" data-i="${i}">${i + 1}</button>`).join('')}
+        <span class="grow"></span><button class="danger" data-quiz="end">結束測驗</button></div></section>`;
+  }
+  render();
+  connect();
 }
 
-function downloadCSV(csv) {
-  const blob = new Blob([`﻿${csv}`], { type: 'text/csv;charset=utf-8' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = `workshop-${localStorage.getItem('tk-room')}-${new Date().toISOString().slice(0, 10)}.csv`;
-  a.click();
-  URL.revokeObjectURL(a.href);
+// ---------------- 測驗結果(每次測驗的統計與 CSV) ----------------
+async function quizResults(id) {
+  const [cr, rr] = await Promise.all([api('GET', `/api/classrooms/${id}`), api('GET', `/api/classrooms/${id}/quiz-runs`)]);
+  if (!cr.ok) return home(cr.data.message);
+  const runs = rr.data.runs ?? [];
+  app.innerHTML = `<header class="row"><button id="back">‹ 我的教室</button><h1>測驗結果:${esc(cr.data.classroom.config.title)}</h1></header>
+    ${runs.map(r => `<section class="card"><div class="row"><h3>${new Date(r.startedAt).toLocaleString('zh-TW')}</h3><span class="hint">${r.endedAt ? '' : '(未結束)'}</span><span class="grow"></span>
+      <a class="button" href="/api/quiz/${esc(r.id)}/export" download>匯出 CSV</a></div>
+      <p class="hint">${r.questions} 題 · ${r.participants} 人作答 · 平均 ${r.average ?? '—'} 分</p>
+      <table><thead><tr><th>題目</th><th>作答</th><th>答對</th><th>答對率</th></tr></thead><tbody>
+      ${r.perQuestion.map((q, i) => `<tr><td>${i + 1}. ${esc(q.q)}</td><td>${q.answered}</td><td>${q.correct}</td><td>${q.answered ? Math.round((q.correct / q.answered) * 100) + '%' : '—'}</td></tr>`).join('')}
+      </tbody></table></section>`).join('') || '<p class="hint">還沒有測驗紀錄。</p>'}`;
+  app.querySelector('#back').onclick = () => home();
 }
 
-login();
+
+// ---------------- 待核准作品(規格 8.4) ----------------
+async function pendingSection() {
+  const box = app.querySelector('#pending'); if (!box) return;
+  const r = await api('GET', '/api/works?status=pending');
+  const list = r.data.works ?? [];
+  box.hidden = !list.length;
+  if (!list.length) return;
+  box.innerHTML = `<h3>待核准作品(${list.length})</h3><div class="works">${list.map(w => `
+    <div class="work" data-id="${esc(w.id)}"><img alt="" src="/files/works/${esc(w.id)}/thumb.webp" data-act="view" title="3D 預覽">
+      <b>${esc(w.title)}</b><span class="hint">${author(w)}</span>
+      <div class="row"><button class="small primary" data-act="approve">核准</button><button class="small" data-act="reject">退回</button></div></div>`).join('')}</div>`;
+  box.onclick = async e => {
+    const card = e.target.closest('.work'), act = e.target.dataset.act; if (!card || !act) return;
+    const w = list.find(x => x.id === card.dataset.id);
+    if (act === 'view') return preview(w);
+    if (act === 'approve') await api('POST', `/api/works/${w.id}/approve`);
+    if (act === 'reject') { const reason = prompt(`退回「${w.title}」的原因(學生看得到,最多 60 字)`, ''); if (reason === null) return; await api('POST', `/api/works/${w.id}/reject`, { reason }); }
+    pendingSection();
+  };
+}
+
+// ---------------- 作品庫(自己所有教室已核准的作品:3D 預覽、下架)----------------
+async function worksLibrary(msg = '') {
+  const wr = await api('GET', '/api/works?status=approved');
+  const works = (wr.data.works ?? []).filter(w => !w.isDefault);
+  app.innerHTML = `
+    <header class="row"><button id="back">‹ 我的教室</button><h1>作品庫</h1><span class="grow"></span><span class="hint">${works.length} 件已核准</span></header>
+    <p class="hint">你所有教室已核准的學生作品。要放進作品櫃或展示組,請到教室的「作品櫃」。下架後作品會從你所有教室拿掉,學生看不到(檔案保留)。</p><p class="err">${esc(msg)}</p>
+    <div class="works" id="lib">${works.map(w => `<div class="work" data-id="${esc(w.id)}"><img alt="" src="/files/works/${esc(w.id)}/thumb.webp" data-act="view" title="3D 預覽">
+      <b>${esc(w.title)}</b><span class="hint">${author(w)}</span><div class="row"><button class="small danger" data-act="hide">下架</button></div></div>`).join('') || '<p class="hint">還沒有已核准的作品。</p>'}</div>`;
+  app.querySelector('#back').onclick = () => home();
+  app.querySelector('#lib').onclick = async e => {
+    const card = e.target.closest('.work'), act = e.target.dataset.act; if (!card || !act) return;
+    const w = works.find(x => x.id === card.dataset.id);
+    if (act === 'view') return preview(w);
+    if (act === 'hide') { if (!confirm(`下架「${w.title}」?它會從你所有教室的作品櫃拿掉。`)) return; await api('POST', `/api/works/${w.id}/hide`); worksLibrary('已下架'); }
+  };
+}

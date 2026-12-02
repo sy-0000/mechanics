@@ -291,36 +291,6 @@ export async function createAid(ctx) {
     if (S.motor) { motorStart(); S.motorUsed = true; } else motorStop();
   }
 
-  // ---------------- 藍圖:尺寸標註線 ----------------
-  const dimGeo = new THREE.BufferGeometry(); dimGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3 * 2 * 80), 3));
-  const dims = new THREE.LineSegments(dimGeo, new THREE.LineBasicMaterial({ color: '#EAF2FF', transparent: true, opacity: 0, depthTest: false }));
-  dims.renderOrder = 5; dims.frustumCulled = false; dims.visible = false; root.add(dims);
-  function updateDims() {
-    if (!dims.visible || !sol?.ok) return;
-    const p = dimGeo.attributes.position.array; let n = 0;
-    const seg = (x1, y1, x2, y2, z = ZG + 0.004) => { p.set([x1, y1, z, x2, y2, z], n * 6); n++; };
-    const dimLine = (x1, y1, x2, y2, off) => {
-      const dx = x2 - x1, dy = y2 - y1, L = Math.hypot(dx, dy) || 1, nx = -dy / L * off, ny = dx / L * off;
-      seg(x1, y1, x1 + nx * 1.2, y1 + ny * 1.2); seg(x2, y2, x2 + nx * 1.2, y2 + ny * 1.2);
-      seg(x1 + nx, y1 + ny, x2 + nx, y2 + ny);
-      const ax = dx / L * 0.008, ay = dy / L * 0.008, px = -ay * 0.5, py = ax * 0.5;
-      seg(x1 + nx, y1 + ny, x1 + nx + ax + px, y1 + ny + ay + py); seg(x1 + nx, y1 + ny, x1 + nx + ax - px, y1 + ny + ay - py);
-      seg(x2 + nx, y2 + ny, x2 + nx - ax + px, y2 + ny - ay + py); seg(x2 + nx, y2 + ny, x2 + nx - ax - px, y2 + ny - ay - py);
-    };
-    const O2x = O4X - S.d * CM, A = [O2x + sol.A.x * CM, PIV + sol.A.y * CM], B = [O2x + sol.B.x * CM, PIV + sol.B.y * CM];
-    dimLine(O2x, PIV, O4X, PIV, -0.045);
-    dimLine(O2x, PIV, A[0], A[1], 0.018); dimLine(A[0], A[1], B[0], B[1], 0.018); dimLine(O4X, PIV, B[0], B[1], -0.018);
-    seg(O2x - 0.03, PIV, O4X + 0.06, PIV);                         // 水平中心線
-    const lim = rockerLimits(S.d, S.a, S.b, S.c);                  // 擺動角弧
-    if (lim) {
-      const r = 0.05, a0 = Math.min(lim.theta41, lim.theta42), a1 = Math.max(lim.theta41, lim.theta42);
-      for (let i = 0; i < 16; i++) { const t0 = a0 + (a1 - a0) * i / 16, t1 = a0 + (a1 - a0) * (i + 1) / 16; seg(O4X + r * Math.cos(t0), PIV + r * Math.sin(t0), O4X + r * Math.cos(t1), PIV + r * Math.sin(t1)); }
-    }
-    const r2 = 0.03; for (let i = 0; i < 12; i++) { const t0 = S.theta * i / 12, t1 = S.theta * (i + 1) / 12; seg(O2x + r2 * Math.cos(t0), PIV + r2 * Math.sin(t0), O2x + r2 * Math.cos(t1), PIV + r2 * Math.sin(t1)); }
-    for (let i = n; i < 80; i++) p.fill(0, i * 6, i * 6 + 6);
-    dimGeo.attributes.position.needsUpdate = true;
-  }
-
   buildLinks(); pose();
   if (!okConfig(S.theta)) relink();
 
@@ -332,7 +302,6 @@ export async function createAid(ctx) {
       pins.visible = S.stage !== 0; bolts.visible = S.stage === 0;
       setMotor(S.stage === 2);
     },
-    setAdvanced(on) { dims.visible = on; dims.material.opacity = on ? 0.95 : 0; for (const k in glasses) glasses[k].mesh.material.opacity = on ? 0.55 : 1; },
     update(dt) {
       if (S.jamT > 0) S.jamT -= dt;
       if (S.shake > 0) { S.shake -= dt; mech.position.x = Math.sin(S.shake * 120) * 0.0015 * (S.shake / 0.2); } else mech.position.x = 0;
@@ -343,10 +312,9 @@ export async function createAid(ctx) {
         const G = glasses[k];
         if (G.anim) { G.anim.t = Math.min(1, G.anim.t + dt / 0.45); applyAnim(G, G.anim.t); S.lastMove = performance.now(); }
         // 更寬的玻璃:完成「手動刷乾淨」後才出現
-        if (k === 'wide') G.mesh.visible = ctx.missionDone?.('wiper:hand-wipe') || G.inSlot || S.revealWide;
+        if (k === 'wide') G.mesh.visible = !!(ctx.missionDone?.('wiper:hand-wipe') || G.inSlot || S.revealWide);   // 一定要是布林值:three 只在 visible === false 時才不畫
       }
       for (const k in knobs) knobs[k].update(dt);
-      updateDims();
     },
     moving: () => performance.now() - S.lastMove < 120 || S.motor,
     values() {

@@ -234,7 +234,6 @@ export async function createAid(ctx) {
       const bars3 = S.stage === 3; bars.forEach(b => (b.visible = bars3)); barLabelMesh.visible = bars3;
       pose();
     },
-    setAdvanced() {},
     update(dt) {
       if (S.motor) {
         const ok = canLift() || S.load !== 'weight';

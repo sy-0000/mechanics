@@ -1,8 +1,7 @@
-// 整合版新增的純邏輯測試:四連桿分類(含變點機構)、雨刷預設尺寸、課本定義解析、任務門檻、肘節倍率、時鐘答案。
+// 整合版新增的純邏輯測試:四連桿分類(含變點機構)、雨刷預設尺寸、任務門檻、肘節倍率、時鐘答案。
 import { describe, it, expect } from 'vitest';
 import { classify, searchWiperDefault, rockerLimits, minTransmissionAngle, DEG, assemblable } from '../src/kinematics/fourBar.js';
 import { THRESHOLDS as T } from '../src/teach/thresholds.js';
-import { parseDefinitions, BOARD } from '../src/teach/boardContent.js';
 import { MISSIONS, BADGES, createMissionTracker } from '../src/teach/missions.js';
 import { gearRatio } from '../src/kinematics/bicycle.js';
 import { centerDistance } from '../src/kinematics/gears.js';
@@ -48,27 +47,6 @@ describe('雨刷預設尺寸', () => {
     expect(classify(f.d, f.a, f.b, f.c).type).toBe('crank-rocker');
     expect(rockerLimits(f.d, f.a, f.b, f.c).swing / DEG).toBeCloseTo(89, 0);
     expect(minTransmissionAngle(f.d, f.a, f.b, f.c) / DEG).toBeCloseTo(38, 0);
-  });
-});
-
-describe('黑板內容', () => {
-  it('七個教具都有中區與右區,中區公式不超過四行 + 一行即時數值', () => {
-    for (const id of ['wiper', 'engine', 'crusher', 'gears', 'bike', 'clock', 'driver']) {
-      const c = BOARD[id].center;
-      expect(c.title).toMatch(/:/);
-      const live = c.lines.filter(l => l.live);
-      expect(live.length).toBe(1);
-      expect(c.lines.at(-1).live).toBeTruthy();
-      expect(c.lines.length - 2).toBeLessThanOrEqual(4); // 去掉觀念一行與現在的數字一行
-      expect(BOARD[id].right.lines.length).toBeGreaterThan(0);
-    }
-  });
-  it('課本定義:三個詞都有才採用,否則用預設', () => {
-    expect(parseDefinitions('')).toBeNull();
-    expect(parseDefinitions('結構:只有一句')).toBeNull();
-    const md = '# 課本定義\n- **結構**:甲\n- 機構:乙\n- 機器:丙\n';
-    const d = parseDefinitions(md);
-    expect(d.lines.map(l => l.text)).toEqual(['結構:甲', '機構:乙', '機器:丙']);
   });
 });
 

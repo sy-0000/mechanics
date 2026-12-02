@@ -2,15 +2,13 @@
 //  1. 一張 PBR 圖集材質:反照率 / 法線 / ORM 三張貼圖,素材直接取自教室材質工廠(pbrSet)的烤漆金屬、木紋、拉絲鋼,
 //     再加上一塊可寫字的區域(代號銅牌、旋鈕刻度、任務卡)。整個教具的不透明零件共用這一個 MeshStandardMaterial。
 //  2. 剛體合併(BodyBuilder):一個會一起動的零件群合併成一個 Mesh,顏色烘進頂點色 → 每個剛體 1 個 draw call。
-//  3. 藍圖著色:同一個材質用 onBeforeCompile 加一個 uBP 參數,0→1 時變成深藍半透明 + 白色邊線(依視角的輪廓),
-//     頂點屬性 keep=1 的部分(代號銅牌)保留原色。
-//  4. 幾何小工具(公尺)、簡易接觸陰影。
+//  3. 幾何小工具(公尺)、簡易接觸陰影。
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { pbrSet } from '../materials/standard.js';
 import { gearProfile } from '../kinematics/gears.js';
-import { CHALK_COLORS } from '../scene/classroom/chalkWriter.js';
+import { CHALK_COLORS } from '../scenes/workshop/chalkWriter.js';
 
 /** 四個語意色(AGENT.md 第 5 節)。只用在教具上。 */
 export const SEM = Object.freeze({ input: '#C08054', coupler: '#DBBE62', frame: '#5A3A28', output: '#75A17B' });
@@ -72,32 +70,12 @@ function createKit() {
     return t;
   };
   const map = tex(mapC, true), normalMap = tex(nrmC, false), orm = tex(ormC, false);
-  const uBP = { value: 0 };
   const material = new THREE.MeshStandardMaterial({
     map, normalMap, roughnessMap: orm, metalnessMap: orm, aoMap: orm,
     vertexColors: true, roughness: 1, metalness: 1, envMapIntensity: 1.6,
   });
   material.normalScale.setScalar(0.7);
   material.name = 'aid-atlas';
-  material.onBeforeCompile = sh => {
-    sh.uniforms.uBP = uBP;
-    sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float keep;\nvarying float vKeep;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvKeep = keep;');
-    sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uBP;\nvarying float vKeep;')
-      .replace('#include <colorspace_fragment>', `#include <colorspace_fragment>
-      {
-        float bpk = uBP * (1.0 - vKeep);
-        if (bpk > 0.001) {
-          float ndv = abs(dot(normalize(nonPerturbedNormal), normalize(vViewPosition)));
-          float edge = smoothstep(0.45, 0.12, ndv);
-          vec3 bp = mix(vec3(0.106, 0.31, 0.56) * 0.62, vec3(0.95, 0.97, 1.0), edge);
-          gl_FragColor = vec4(mix(gl_FragColor.rgb, bp, bpk), mix(gl_FragColor.a, mix(0.62, 0.96, edge), bpk));
-        }
-      }`);
-  };
-  material.customProgramCacheKey = () => 'aid-atlas-bp';
 
   // ---------- 寫字區配置(簡單的貨架演算法) ----------
   let shelfX = 0, shelfY = 0, shelfH = 0;
@@ -127,22 +105,8 @@ function createKit() {
     return cell;
   }
 
-  // ---------- 藍圖過渡(0.4 秒) ----------
-  let bpTarget = 0;
-  function setBlueprint(on) {
-    bpTarget = on ? 1 : 0;
-    if (on && !material.transparent) { material.transparent = true; material.needsUpdate = true; }
-  }
-  function update(dt) {
-    if (uBP.value === bpTarget) return;
-    const step = dt / 0.4;
-    uBP.value = bpTarget > uBP.value ? Math.min(bpTarget, uBP.value + step) : Math.max(bpTarget, uBP.value - step);
-    if (uBP.value === 0 && material.transparent) { material.transparent = false; material.needsUpdate = true; }
-  }
-
   return {
-    material, map, orm, uBP, label, resetLabels, setBlueprint, update,
-    get blueprint() { return bpTarget === 1; }, get blueprintK() { return uBP.value; },
+    material, map, orm, label, resetLabels,
     swatch: name => rectUV(REGION[name]),
     body: name => new BodyBuilder(name),
   };
@@ -175,7 +139,7 @@ export class BodyBuilder {
   constructor(name = 'body') { this.name = name; this.parts = []; }
   /**
    * 加入一個零件(幾何會被複製,原本的幾何可重複使用)。
-   * o: color、sw(圖集區塊:paint|wood|steel|plain|rubber)、pos、rot、scale、keep(藍圖時保留原色)、
+   * o: color、sw(圖集區塊:paint|wood|steel|plain|rubber)、pos、rot、scale、
    *    rect(寫字格 uv;給了就把幾何原本的 uv 映射進去)、uvScale(公尺)
    */
   add(geo, o = {}) { this.parts.push({ geo, ...o }); return this; }
@@ -197,10 +161,9 @@ export class BodyBuilder {
       g.applyMatrix4(_m.compose(_p, _q, _s));
       const cnt = g.attributes.position.count;
       _c.set(pt.color ?? '#ffffff');
-      const col = new Float32Array(cnt * 3), keep = new Float32Array(cnt).fill(pt.keep ? 1 : 0);
+      const col = new Float32Array(cnt * 3);
       for (let i = 0; i < cnt; i++) { col[i * 3] = _c.r; col[i * 3 + 1] = _c.g; col[i * 3 + 2] = _c.b; }
       g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-      g.setAttribute('keep', new THREE.BufferAttribute(keep, 1));
       return g;
     });
     const merged = mergeGeometries(list, false);
@@ -286,7 +249,7 @@ export function codePlate(text, chalk = 'white', { w = 0.032, h = 0.02, px = 96 
     g.fillStyle = CHALK[chalk] ?? chalk; g.textAlign = 'center'; g.textBaseline = 'middle';
     drawMarkupText(g, text, W / 2, H / 2 + 2, H * 0.62);
   });
-  return { geo: new THREE.PlaneGeometry(w, h), rect: cell.rect, keep: 1, color: '#ffffff', cell };
+  return { geo: new THREE.PlaneGeometry(w, h), rect: cell.rect, color: '#ffffff', cell };
 }
 
 /** 在寫字格畫簡單的「主字 + 下標」(例如 θ_2、z_A)。 */

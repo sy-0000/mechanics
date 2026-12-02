@@ -2,21 +2,40 @@ name = "mechanisms-vr-workshop"
 main = "worker/index.js"
 compatibility_date = "2025-09-01"
 
-# 靜態網頁:Workers Static Assets。/ws 以外的請求都走 assets。
+# 靜態網頁:Workers Static Assets。/api、/ws、/files 由 Worker 處理,其他走靜態檔。
 [assets]
 directory = "dist"
 binding = "ASSETS"
 not_found_handling = "single-page-application"
-run_worker_first = ["/ws", "/ws/*"]
+run_worker_first = ["/api/*", "/ws", "/ws/*", "/files/*"]
 
-# 即時同步:SQLite 型 Durable Object(免費方案唯一可用的類型)
+# 資料庫(老師、教室、作品、測驗)。部署前執行 `npx wrangler d1 create mechanics`,把得到的 id 填進 database_id。
+[[d1_databases]]
+binding = "DB"
+database_name = "mechanics"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "worker/migrations"
+
+# 檔案(作品 GLB、縮圖、黑板圖片)。部署前執行 `npx wrangler r2 bucket create mechanics-files`。
+[[r2_buckets]]
+binding = "FILES"
+bucket_name = "mechanics-files"
+
+# 即時同步:每間教室一個 SQLite 型 Durable Object(免費方案唯一可用的類型)
 [[durable_objects.bindings]]
-name = "ROOM"
-class_name = "Room"
+name = "LIVE"
+class_name = "ClassroomLive"
 
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Room"]
 
+# 第三版:舊的「房間」(以任意房間碼為單位,資料 24 小時就清除)換成「每間教室一個」
+[[migrations]]
+tag = "v2"
+deleted_classes = ["Room"]
+new_sqlite_classes = ["ClassroomLive"]
+
 # 祕密變數(不要寫進本檔):
-#   npx wrangler secret put TEACHER_PIN
+#   npx wrangler secret put ADMIN_PASSWORD
+# 本機開發:複製 .dev.vars.example 成 .dev.vars
