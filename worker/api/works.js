@@ -6,6 +6,7 @@ import { sanitizeName, sanitizeSeat } from '../../src/net/protocol.js';
 import { newId } from '../lib/crypto.js';
 import { json, fail, readJson, clientIp } from '../lib/http.js';
 import { checkRate, hitRate } from '../lib/rate.js';
+import { checkStorage } from '../lib/storage.js';
 import { requireTeacher, currentTeacher, isAdmin } from './auth.js';
 import { removeWorksFromConfigs } from './classrooms.js';
 
@@ -80,6 +81,7 @@ export async function upload(req, env) {
   if (n >= L.perStudent) fail(409, 'too_many_works', `每人在這間教室最多 ${L.perStudent} 件作品(等待核准的也算)`);
 
   const { title, bbox, full, lod, thumb, fi } = await checkWorkForm(form);
+  await checkStorage(env, full.byteLength + lod.byteLength + L.thumbBytes);
   const id = newId('wrk'), now = Date.now();
   await putWorkFiles(env, id, { full, lod, thumb });
   await env.DB.prepare(`INSERT INTO works (id, classroom_id, is_default, seat, author_name, title, status, tris, bytes_full, bytes_lod, bbox, created_at, expires_at)

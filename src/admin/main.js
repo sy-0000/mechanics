@@ -221,6 +221,7 @@ async function usageTab(msg = '') {
       <div class="row"><b>${mb(u.r2.total)}</b><span class="hint">/ 免費額度 ${mb(u.r2.freeBytes)}(${pct.toFixed(1)}%)</span></div>
       <div class="meter" role="meter" aria-valuenow="${pct.toFixed(1)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${Math.max(pct, 0.5)}%;${pct > 80 ? 'background:#C9705F' : ''}"></i></div>
       <p class="hint">作品 ${mb(u.r2.works)}・黑板圖片 ${mb(u.r2.boards)}・共 ${u.r2.objects} 個檔案。下載流量不收費。</p>
+      <p class="hint">上傳上限 ${mb(u.storage.limit)}:目前估計 ${mb(u.storage.used)}${u.storage.used >= u.storage.limit ? '<b style="color:#C9705F">,已滿,老師與學生暫時不能上傳</b>' : ''}。到上限後拒絕新上傳,其他功能照常。</p>
     </section>
     <section class="card"><h3>沒用到的檔案</h3>
       <p>黑板圖片沒有用在任何黑板頁:<b>${u.unused.boardAssets}</b> 張(${mb(u.unused.boardAssetBytes)})・沒有資料的殘留檔案:<b>${u.unused.orphanObjects}</b> 個(${mb(u.unused.orphanBytes)})</p>

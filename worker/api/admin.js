@@ -6,6 +6,7 @@ import { requireAdmin } from './auth.js';
 import { removeWorksFromConfigs } from './classrooms.js';
 import { checkWorkForm, putWorkFiles, workKeys } from './works.js';
 import { WORK_LIMITS as L } from '../../src/works/limits.js';
+import { checkStorage, storageLimit, storageUsed } from '../lib/storage.js';
 
 const WORK_RE = /^wrk_[A-Za-z0-9]{1,32}$/;
 const YEAR = 365 * DAY;
@@ -128,6 +129,7 @@ export async function uploadDefault(req, env) {
   if (!(req.headers.get('Content-Type') ?? '').startsWith('multipart/form-data')) fail(415, 'multipart_required', '需要 multipart/form-data');
   let form; try { form = await req.formData(); } catch { fail(400, 'bad_form', '上傳資料格式錯誤'); }
   const { title, bbox, full, lod, thumb, fi } = await checkWorkForm(form);
+  await checkStorage(env, full.byteLength + lod.byteLength + L.thumbBytes);
   const id = newId('wrk'), now = Date.now();
   await putWorkFiles(env, id, { full, lod, thumb });
   await env.DB.prepare(`INSERT INTO works (id, classroom_id, is_default, seat, author_name, title, status, tris, bytes_full, bytes_lod, bbox, created_at, approved_at, expires_at)
@@ -169,7 +171,7 @@ export async function usage(req, env) {
   await requireAdmin(req, env);
   const now = Date.now(), month = now - 30 * DAY;
   const one = sql => env.DB.prepare(sql).first();
-  const [teachers, classrooms, works, quiz, recent, perTeacher, u] = await Promise.all([
+  const [teachers, classrooms, works, quiz, recent, perTeacher, u, used] = await Promise.all([
     one('SELECT COUNT(*) AS total, SUM(disabled = 0) AS active FROM teachers'),
     one('SELECT COUNT(*) AS total FROM classrooms'),
     env.DB.prepare(`SELECT status, is_default, COUNT(*) AS n, SUM(bytes_full + bytes_lod) AS bytes FROM works GROUP BY status, is_default`).all(),
@@ -184,6 +186,7 @@ export async function usage(req, env) {
         (SELECT COUNT(*) FROM quiz_runs q JOIN classrooms c ON c.id = q.classroom_id WHERE c.teacher_id = t.id) AS quizRuns
       FROM teachers t ORDER BY t.created_at`).all(),
     findUnused(env, now),
+    storageUsed(env.DB),
   ]);
   const byStatus = { pending: 0, approved: 0, rejected: 0, hidden: 0 };
   let defaults = 0;
@@ -199,6 +202,7 @@ export async function usage(req, env) {
     quiz,
     last30Days: recent,
     r2: { ...r2, freeBytes: R2_FREE_BYTES, ratio: r2.total / R2_FREE_BYTES },
+    storage: { used, limit: storageLimit(env) },
     unused: {
       boardAssets: u.unusedAssets.length, boardAssetBytes: u.unusedAssets.reduce((s, a) => s + a.bytes, 0),
       orphanObjects: u.orphanObjects.length, orphanBytes: sum(u.orphanObjects),
