@@ -97,3 +97,25 @@ describe('求解', () => {
     expect(solveRig(rig, { in: 0, rack: 0.2 }).get('rack').value).toBe(0.05);
   });
 });
+
+import { validateClassroom } from '../src/net/classroomSchema.js';
+import { customAidMap, aidsBaseFor } from '../src/app/classroomConfig.js';
+import DEFAULT from '../src/scenes/workshop/default-classroom.json';
+import { readFileSync } from 'node:fs';
+
+describe('教室設定裡的自訂教具', () => {
+  it('aids 接受 cus_xxx,不接受其他格式', () => {
+    expect(validateClassroom({ ...DEFAULT, aids: ['cus_abc123', 'wiper'] }).ok).toBe(true);
+    expect(validateClassroom({ ...DEFAULT, aids: ['cus_<x>'] }).ok).toBe(false);
+  });
+  it('catalog 清單只收格式正確的 id,標題截到 16 字', () => {
+    const m = customAidMap([{ id: 'cus_a', title: '一二三四五六七八九十一二三四五六七' }, { id: 'bad', title: 'x' }, { id: 'cus_b' }]);
+    expect([...m.keys()]).toEqual(['cus_a']);
+    expect(m.get('cus_a').title.length).toBe(16);
+    expect(aidsBaseFor('/samples/classroom-custom.json')).toBe('/samples/aids/');
+  });
+  it('範例 rig.json 通過驗證', () => {
+    const rig = JSON.parse(readFileSync('public/samples/aids/cus_sample1/rig.json', 'utf8'));
+    expect(validateRig(rig).errors).toEqual([]);
+  });
+});

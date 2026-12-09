@@ -25,14 +25,14 @@ export async function boot({ name = '', code = '', seat = null, takeover = false
     const r = await joinClassroom(code);
     if (r.ok) joined = r.joined; else { console.warn('[join]', r.message); setNotice(`${r.message}(單機模式)`); code = ''; }
   }
-  const { config, source, errors, assetBase, worksBase, works } = joined ?? await loadClassroomConfig({ path: configPath });
+  const { config, source, errors, assetBase, worksBase, works, aidsBase, customAids } = joined ?? await loadClassroomConfig({ path: configPath });
   if (errors.length) console.warn('[config] 教室設定無效,改用預設教室', errors);
   let configVersion = joined?.classroom.configVersion ?? 0;
   const sceneMod = await loadScene(config.scene);
   const classroom = await sceneMod.createScene({ renderer, scene, camera, options: { quality, debug } });
 
   let sync = null;
-  const app = createApp({ renderer, scene, camera, classroom, config, assetBase, worksBase, works, fetchWorks: ids => (code ? fetchJoinWorks(code, ids) : Promise.resolve([])), onAnswer: (qid, choice) => sync?.sendAnswer(qid, choice), onProgress: () => sync?.sendProgress(app.state.currentId, app.state.stage ?? 0, app.badges()) });
+  const app = createApp({ renderer, scene, camera, classroom, config, assetBase, worksBase, works, aidsBase, customAids, fetchWorks: ids => (code ? fetchJoinWorks(code, ids) : Promise.resolve([])), onAnswer: (qid, choice) => sync?.sendAnswer(qid, choice), onProgress: () => sync?.sendProgress(app.state.currentId, app.state.stage ?? 0, app.badges()) });
   if (code) {
     let refreshing = null, lastState = null;
     // 老師存檔 → configVersion 變大 → 重新抓設定、就地套用(不重新載入,VR 不會被踢出),再套一次目前的上課狀態

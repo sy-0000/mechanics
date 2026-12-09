@@ -5,6 +5,9 @@
 // cabinet、showcase、quiz、roster 可以省略(視同空陣列)。
 import { ALL_AIDS, RETIRED_AIDS, sanitizeName } from './protocol.js';
 
+/** 自訂教具 id(老師上傳,docs/自訂教具規格.md)。 */
+export const CUSTOM_AID_RE = /^cus_[A-Za-z0-9]{1,32}$/;
+
 export const SCHEMA_VERSION = 3;
 /** 場景 id。P1 起與 src/scenes/registry.js 對照(registry 的測試檢查兩邊一致)。 */
 export const KNOWN_SCENES = ['workshop'];
@@ -100,9 +103,9 @@ export function validateClassroom(cfg, { scenes = KNOWN_SCENES } = {}) {
   if (!scenes.includes(cfg.scene)) err('scene', `不認得的場景:${String(cfg.scene)}`);
   str(cfg.title, 'title', LIMITS.title);
 
-  // aids:內建教具 id,不重複,最多 10 個
+  // aids:內建教具 id 或自訂教具 cus_xxx(伺服器另外檢查是不是這位老師的),不重複,最多 10 個
   if (arr(cfg.aids, 'aids', [0, LIMITS.aids])) {
-    cfg.aids.forEach((a, i) => { if (!ALL_AIDS.includes(a)) err(`aids[${i}]`, `不認得的教具:${String(a)}`); });
+    cfg.aids.forEach((a, i) => { if (!ALL_AIDS.includes(a) && !CUSTOM_AID_RE.test(String(a))) err(`aids[${i}]`, `不認得的教具:${String(a)}`); });
     unique(cfg.aids, 'aids', '教具');
   }
 

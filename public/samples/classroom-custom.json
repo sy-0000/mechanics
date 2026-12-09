@@ -1,0 +1,48 @@
+{
+  "schema": 3,
+  "scene": "workshop",
+  "title": "自訂教具範例",
+  "aids": [
+    "cus_sample1",
+    "wiper"
+  ],
+  "boardPages": [
+    {
+      "id": "cus_sample1",
+      "left": {
+        "title": "自訂教具範例",
+        "points": [
+          "小齒輪帶大齒輪",
+          "大齒輪帶曲柄滑塊"
+        ]
+      },
+      "center": null,
+      "right": null
+    }
+  ],
+  "cabinet": [],
+  "showcase": [],
+  "quiz": [
+    {
+      "id": "q1",
+      "q": "齒數 10 帶 30,力矩是幾倍?",
+      "choices": [
+        "1/3",
+        "1",
+        "3",
+        "30"
+      ],
+      "answer": 2
+    }
+  ],
+  "roster": [
+    {
+      "seat": 1,
+      "name": "王小明"
+    },
+    {
+      "seat": 2,
+      "name": ""
+    }
+  ]
+}
