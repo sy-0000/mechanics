@@ -38,8 +38,8 @@ export const MISSIONS = {
   ],
   driver: [
     {
-      id: 'watch-driver', name: '看完鎖螺絲', badge: { name: '減速機', desc: '知道減速讓馬達變有力', icon: '起' },
-      check: s => s.screwDone,
+      id: 'screw-12', name: '30 秒鎖好 12 顆', badge: { name: '減速機', desc: '知道減速讓馬達變有力,30 秒鎖好 12 顆', icon: '起' },
+      check: s => s.best >= T.driver.gameGoal,
     },
   ],
 };

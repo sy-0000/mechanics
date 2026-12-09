@@ -30,6 +30,8 @@ export const THRESHOLDS = Object.freeze({
   },
   driver: {
     motorRpm: 1200, stages: [[10, 50], [12, 48]],
-    screwTurns: 6,              // 螺絲鎖進木塊需要的輸出圈數(動畫)
+    screwLens: [0.02, 0.03, 0.04],  // 三種螺絲長度(m),隨機出現
+    screwSpeed: 0.026,          // 鎖入 / 退出速度(m/s,畫面示意)
+    gameSeconds: 30, gameGoal: 12,  // 「減速機」徽章:30 秒鎖好 12 顆
   },
 });

@@ -1,7 +1,7 @@
 // 教具共用的實體控制物件:旋鈕、按鈕、撥桿。都是場景內可抓 / 可碰的物件(不是網頁介面)。
 // 為了省 draw call:旋鈕底座與刻度牌併進教具的靜態剛體(staticBody),只有會轉的旋鈕帽是獨立 Mesh。
 import * as THREE from 'three';
-import { getKit, geo, N, CHALK, FONT, drawMarkupText } from './kit.js';
+import { getKit, geo, N, CHALK, FONT, drawMarkupText, codePlate } from './kit.js';
 import { sfx } from '../audio/sfx.js';
 
 /**
@@ -139,4 +139,28 @@ export function createGameTimer({ seconds = 30 } = {}) {
       return [`${total} ${unit}`, `按綠鈕:${seconds} 秒挑戰`];
     },
   };
+}
+
+/**
+ * 長按按鈕:按住期間 held = true(滑鼠按住 / VR 扳機或捏住),放開就停。用抓取契約的 onGrab / onRelease 做。
+ * label:按鈕前方桌面上的小字牌(併進 staticBody)。
+ */
+export function createHoldButton({ color, radius = 0.017, ctx, onChange, label, chalk = 'white' }, staticBody, pos) {
+  const kit = getKit();
+  const g = new THREE.Group(); g.position.set(...pos);
+  const base = kit.body('buttonBase');
+  base.add(geo.cylY(radius * 1.45, 0.01, 28), { color: N.black, sw: 'rubber', pos: [0, 0.005, 0] });
+  const cap = kit.body(`holdCap-${label}`);
+  cap.add(geo.cylY(radius, 0.012, 28, radius * 0.92), { color, sw: 'plain', pos: [0, 0.006, 0] });
+  const capMesh = cap.build(); capMesh.position.y = 0.008;
+  g.add(base.build(), capMesh);
+  if (label && staticBody) {
+    const p = codePlate(label, chalk, { w: 0.044, h: 0.014, px: 144 });
+    staticBody.add(p.geo, { ...p, pos: [pos[0], pos[1] + 0.0008, pos[2] + radius * 1.45 + 0.012], rot: [-Math.PI / 2, 0, 0] });
+  }
+  const B = { held: false };
+  const set = v => { if (B.held === v) return; B.held = v; if (v) ctx?.feel('button'); onChange?.(v); };
+  capMesh.userData.grabbable = { type: 'carry', onGrab: () => set(true), onRelease: () => set(false), onMove: () => {} };
+  capMesh.userData.grabPoint = new THREE.Vector3(0, 0.012, 0);
+  return { group: g, cap: capMesh, get held() { return B.held; }, set, update() { capMesh.position.y = B.held ? 0.004 : 0.008; } };
 }
