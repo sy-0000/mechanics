@@ -104,9 +104,13 @@ export function createDisplay({ w = 0.12, h = 0.05, px = 256, bg = '#1F2421', fg
     g.fillStyle = bg; g.fillRect(0, 0, W, H);
     g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle';
     const n = lines.length, big = n === 1 ? H * 0.62 : H * 0.42, small = Math.min(H * 0.26, (H * 0.5) / Math.max(1, n - 1));
-    g.font = `${big}px ${FONT}`; g.fillText(lines[0] ?? '', W / 2, n === 1 ? H / 2 + 2 : H * 0.3);
-    g.font = `${small}px ${FONT}`;
-    lines.slice(1).forEach((l, i) => g.fillText(l, W / 2, H * 0.62 + i * small * 1.15));
+    const fit = (text, size, y) => {                       // 太長就縮小字級,不會被切掉
+      g.font = `${size}px ${FONT}`; const tw = g.measureText(text).width;
+      if (tw > W * 0.94) g.font = `${Math.floor(size * W * 0.94 / tw)}px ${FONT}`;
+      g.fillText(text, W / 2, y);
+    };
+    fit(lines[0] ?? '', big, n === 1 ? H / 2 + 2 : H * 0.3);
+    lines.slice(1).forEach((l, i) => fit(l, small, H * 0.62 + i * small * 1.15));
     tex.needsUpdate = true;
   }
   set(['']);
