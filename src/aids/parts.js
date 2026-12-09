@@ -85,3 +85,30 @@ export function createButton({ color, onPress, radius = 0.016, ctx }) {
   capMesh.userData.touchable = { onTouch: (obj, info) => { t = 0.18; ctx?.feel('button'); onPress?.(info); } };
   return { group: g, cap: capMesh, update(dt) { if (t > 0) t -= dt; capMesh.position.y = 0.008 - (t > 0 ? 0.004 : 0); } };
 }
+
+/**
+ * 即時顯示牌(計數、計時、轉速、百分比):獨立的小 canvas 貼圖,不寫進共用圖集(圖集每次更新要重傳 2048² 貼圖)。
+ * 只有內容改變時才重畫。回傳 { mesh, set(lines) };lines 是字串陣列(第一行大字,其餘小字)。
+ */
+export function createDisplay({ w = 0.12, h = 0.05, px = 256, bg = '#1F2421', fg = '#D9F2C4' } = {}) {
+  const c = document.createElement('canvas'); c.width = px; c.height = Math.round(px * h / w);
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.MeshStandardMaterial({ map: tex, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: 0.55, roughness: 0.6, metalness: 0 });
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+  const frame = new THREE.Mesh(new THREE.BoxGeometry(w + 0.008, h + 0.008, 0.006), new THREE.MeshStandardMaterial({ color: '#3A3530', roughness: 0.7 }));
+  frame.position.z = -0.0035; mesh.add(frame);
+  let last = '';
+  function set(lines) {
+    const key = lines.join('\n'); if (key === last) return; last = key;
+    const g = c.getContext('2d'), W = c.width, H = c.height;
+    g.fillStyle = bg; g.fillRect(0, 0, W, H);
+    g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle';
+    const n = lines.length, big = n === 1 ? H * 0.62 : H * 0.42, small = Math.min(H * 0.26, (H * 0.5) / Math.max(1, n - 1));
+    g.font = `${big}px ${FONT}`; g.fillText(lines[0] ?? '', W / 2, n === 1 ? H / 2 + 2 : H * 0.3);
+    g.font = `${small}px ${FONT}`;
+    lines.slice(1).forEach((l, i) => g.fillText(l, W / 2, H * 0.62 + i * small * 1.15));
+    tex.needsUpdate = true;
+  }
+  set(['']);
+  return { mesh, set, dispose() { tex.dispose(); mat.dispose(); mesh.geometry.dispose(); frame.geometry.dispose(); frame.material.dispose(); } };
+}

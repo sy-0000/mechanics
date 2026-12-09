@@ -1,9 +1,7 @@
 // 任務定義與偵測。條件只用各教具 snapshot() 的運動學數值判斷,不靠動畫;門檻都在 thresholds.js。
 import { THRESHOLDS as T } from './thresholds.js';
-import { classify } from '../kinematics/fourBar.js';
 import { gearRatio } from '../kinematics/bicycle.js';
 
-const angDist = (a, b) => { const d = (((a - b) % 360) + 540) % 360 - 180; return Math.abs(d); };
 
 /**
  * MISSIONS[aidId] = [{ id, name, badge, bonus?, optional?, check(s, mem, dt) }]
@@ -12,16 +10,8 @@ const angDist = (a, b) => { const d = (((a - b) % 360) + 540) % 360 - 180; retur
 export const MISSIONS = {
   wiper: [
     {
-      id: 'hand-wipe', name: '手動刷乾淨', badge: { name: '雨刷工程師', desc: '知道雨刷是曲柄搖桿', icon: '刷' },
-      check: s => s.glass === 'narrow' && s.coverage >= T.wiper.coverage && s.byHand,
-    },
-    {
-      id: 'design-wiper', name: '設計雨刷', badge: { name: '葛氏偵探', desc: '會用葛氏條件設計曲柄搖桿', icon: '葛' },
-      check: s => s.glass === 'wide' && s.coverage >= T.wiper.coverage && classify(s.d, s.a, s.b, s.c).type === 'crank-rocker',
-    },
-    {
-      id: 'double-rocker', name: '雙搖桿(加分)', bonus: true, badge: { name: '雙搖桿發現者', desc: '知道最短桿當連桿會變雙搖桿', icon: '雙' },
-      check: s => classify(s.d, s.a, s.b, s.c).type === 'double-rocker',
+      id: 'clean-glass', name: '整面玻璃擦乾淨', badge: { name: '雨刷達人', desc: '會移動雨刷,把整面玻璃擦乾淨', icon: '刷' },
+      check: s => s.clean >= T.wiper.clean,
     },
   ],
   crusher: [

@@ -8,11 +8,8 @@ export const THRESHOLDS = Object.freeze({
     // 預設尺寸搜尋條件:曲柄搖桿、擺動角 80°–90°、最小傳動角 ≥ 35°
     swingMin: 80, swingMax: 90, muMin: 35,
     fallback: { d: 18, a: 7, b: 17, c: 10 },
-    coverage: 0.9,              // 「手動刷乾淨」「設計雨刷」的覆蓋率門檻
-    // 玻璃目標區(雨刷臂的角度,0° = 水平向右,90° = 正上方)
-    glassNarrow: [52, 128],     // 一般玻璃:76° 寬
-    glassWide: [32, 148],       // 更寬的玻璃:116° 寬(預設尺寸刷不滿,必須重新設計)
-    singular: 0.025,            // 變點機構:連桿與搖桿幾乎共線(sin 夾角 < 此值)時卡住
+    clean: 1,                   // 「整面玻璃擦乾淨」:所有水滴都擦掉
+
   },
   crusher: {
     crushBeta: 6,               // 連桿角 β ≤ 6° 才壓得扁

@@ -56,13 +56,9 @@ describe('任務門檻(thresholds.js)', () => {
     for (let i = 0; i < n; i++) done = done.concat(tr.feed(aid, snap, dt).map(m => m.id));
     return done.includes(id);
   };
-  it('雨刷:覆蓋率 ≥ 90%;設計雨刷要曲柄搖桿;雙搖桿加分(三搖桿不算)', () => {
-    expect(run('wiper', 'hand-wipe', { d: 20, a: 6, b: 19, c: 9, glass: 'narrow', coverage: 0.9, byHand: true })).toBe(true);
-    expect(run('wiper', 'hand-wipe', { d: 20, a: 6, b: 19, c: 9, glass: 'narrow', coverage: 0.89, byHand: true })).toBe(false);
-    expect(run('wiper', 'design-wiper', { d: 8, a: 4, b: 8, c: 5, glass: 'wide', coverage: 0.95 })).toBe(true);
-    expect(run('wiper', 'design-wiper', { d: 10, a: 5, b: 10, c: 5, glass: 'wide', coverage: 1 })).toBe(false); // 變點
-    expect(run('wiper', 'double-rocker', { d: 14, a: 12, b: 5, c: 11 })).toBe(true);
-    expect(run('wiper', 'double-rocker', { d: 20, a: 12, b: 8, c: 9 })).toBe(false);
+  it('雨刷:所有水滴都擦掉才算整面擦乾淨', () => {
+    expect(run('wiper', 'clean-glass', { clean: 1 })).toBe(true);
+    expect(run('wiper', 'clean-glass', { clean: 0.99 })).toBe(false);
   });
   it('腳踏車:爬坡只有 34 / 28 符合;平路最遠是 50 / 14', () => {
     const ok = [];
