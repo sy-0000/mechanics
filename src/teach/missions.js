@@ -16,7 +16,7 @@ export const MISSIONS = {
   ],
   crusher: [
     {
-      id: 'crush-12', name: '30 秒壓扁 12 個', badge: { name: '壓罐高手', desc: '知道連桿越直力越大,30 秒壓扁 12 個', icon: '壓' },
+      id: 'crush-game', name: '30 秒壓扁 6 個', badge: { name: '壓罐高手', desc: '知道連桿越直力越大,30 秒壓扁 6 個', icon: '壓' },
       check: s => s.best >= T.crusher.gameGoal,
     },
   ],
@@ -38,7 +38,7 @@ export const MISSIONS = {
   ],
   driver: [
     {
-      id: 'screw-12', name: '30 秒鎖好 12 顆', badge: { name: '減速機', desc: '知道減速讓馬達變有力,30 秒鎖好 12 顆', icon: '起' },
+      id: 'screw-game', name: '30 秒鎖好 6 顆', badge: { name: '減速機', desc: '知道減速讓馬達變有力,30 秒鎖好 6 顆', icon: '起' },
       check: s => s.best >= T.driver.gameGoal,
     },
   ],

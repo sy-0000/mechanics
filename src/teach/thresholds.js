@@ -15,7 +15,7 @@ export const THRESHOLDS = Object.freeze({
     crushBeta: 6,               // 連桿角 β ≤ 6° 才壓得扁
     lever: 2.5,                 // 握把槓桿比(握把長 ÷ 連桿長)
     gameSeconds: 30,            // 計時挑戰秒數
-    gameGoal: 12,               // 「壓罐高手」:30 秒內壓扁 12 個
+    gameGoal: 6,                // 「壓罐高手」:30 秒內壓扁 6 個
     beta0: 38, betaLock: -3,    // 握把全開 / 越過中心後的止擋角
   },
   bike: {
@@ -32,6 +32,6 @@ export const THRESHOLDS = Object.freeze({
     motorRpm: 1200, stages: [[10, 50], [12, 48]],
     screwLens: [0.02, 0.03, 0.04],  // 三種螺絲長度(m),隨機出現
     screwSpeed: 0.026,          // 鎖入 / 退出速度(m/s,畫面示意)
-    gameSeconds: 30, gameGoal: 12,  // 「減速機」徽章:30 秒鎖好 12 顆
+    gameSeconds: 30, gameGoal: 6,   // 「減速機」徽章:30 秒鎖好 6 顆
   },
 });
