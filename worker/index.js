@@ -44,6 +44,7 @@ const ROUTES = [
   ['POST', '/api/works/:id/reject', works.reject],
   ['POST', '/api/works/:id/hide', works.hide],
   ['GET', '/api/quiz/:id/export', quiz.exportCsv],
+  ['DELETE', '/api/quiz/:id', quiz.deleteRun],
   ['GET', '/api/classrooms/:id/quiz-runs', quiz.listRuns],
   ['POST', '/api/classrooms/:id/board-assets', uploadBoardAsset],
 ];

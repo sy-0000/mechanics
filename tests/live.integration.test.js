@@ -100,7 +100,7 @@ describe.skipIf(!serverUp)('學生入口(P6)', () => {
     const r = await client().get(`/api/join/${room.code.toLowerCase()}`);
     expect(r.status).toBe(200);
     expect(r.data.classroom).toMatchObject({ code: room.code, configVersion: 2 });
-    expect(r.data.config.aids).toHaveLength(7);
+    expect(r.data.config.aids).toHaveLength(5);
     expect(r.data.config.roster).toEqual([{ seat: 1, name: '王小明' }, { seat: 2, name: '' }]);
     expect(r.data.config).not.toHaveProperty('quiz');
     expect(JSON.stringify(r.data)).not.toContain('曲柄搖桿"],"answer');

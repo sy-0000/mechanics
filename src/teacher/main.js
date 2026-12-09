@@ -240,12 +240,20 @@ async function quizResults(id) {
   const runs = rr.data.runs ?? [];
   app.innerHTML = `<header class="row"><button id="back">‹ 我的教室</button><h1>測驗結果:${esc(cr.data.classroom.config.title)}</h1></header>
     ${runs.map(r => `<section class="card"><div class="row"><h3>${new Date(r.startedAt).toLocaleString('zh-TW')}</h3><span class="hint">${r.endedAt ? '' : '(未結束)'}</span><span class="grow"></span>
-      <a class="button" href="/api/quiz/${esc(r.id)}/export" download>匯出 CSV</a></div>
+      <a class="button" href="/api/quiz/${esc(r.id)}/export" download>匯出 CSV</a>
+      ${r.endedAt ? `<button class="danger" data-del-run="${esc(r.id)}">刪除</button>` : ''}</div>
       <p class="hint">${r.questions} 題 · ${r.participants} 人作答 · 平均 ${r.average ?? '—'} 分</p>
       <table><thead><tr><th>題目</th><th>作答</th><th>答對</th><th>答對率</th></tr></thead><tbody>
       ${r.perQuestion.map((q, i) => `<tr><td>${i + 1}. ${esc(q.q)}</td><td>${q.answered}</td><td>${q.correct}</td><td>${q.answered ? Math.round((q.correct / q.answered) * 100) + '%' : '—'}</td></tr>`).join('')}
       </tbody></table></section>`).join('') || '<p class="hint">還沒有測驗紀錄。</p>'}`;
   app.querySelector('#back').onclick = () => home();
+  app.querySelectorAll('[data-del-run]').forEach(b => (b.onclick = async () => {
+    const r = runs.find(x => x.id === b.dataset.delRun);
+    if (!confirm(`刪除 ${new Date(r.startedAt).toLocaleString('zh-TW')} 的測驗結果?所有學生的作答會一起刪除,無法復原。`)) return;
+    const x = await api('DELETE', `/api/quiz/${r.id}`);
+    if (!x.ok) return alert(x.data?.message ?? '刪除失敗');
+    quizResults(id);
+  }));
 }
 
 
