@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { checkStorage, storageLimit, STORAGE_LIMIT_BYTES } from '../worker/lib/storage.js';
 import { HttpError } from '../worker/lib/http.js';
 
-const fakeDb = (works, boards) => ({ prepare: () => ({ bind: () => ({ first: async () => ({ works, boards }) }) }) });
+const fakeDb = (works, boards, aids = 0) => ({ prepare: () => ({ bind: () => ({ first: async () => ({ works, boards, aids }) }) }) });
 
 describe('檔案總容量上限', () => {
   it('預設 9 GB,可用環境變數覆蓋', () => {
@@ -18,5 +18,12 @@ describe('檔案總容量上限', () => {
     expect(err).toBeInstanceOf(HttpError);
     expect(err.status).toBe(507);
     expect(err.code).toBe('storage_full');
+  });
+});
+
+describe('自訂教具也算容量', () => {
+  it('works + boards + aids', async () => {
+    const err = await checkStorage({ DB: fakeDb(400, 100, 300), STORAGE_LIMIT_BYTES: '1000' }, 201).catch(e => e);
+    expect(err.status).toBe(507);
   });
 });
