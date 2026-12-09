@@ -137,7 +137,12 @@ export function createApp({ renderer, scene, camera, classroom, onProgress, onAn
   async function select(id, { stage } = {}) {
     if (!aidList.includes(id) || G.busy) return;
     if (G.workIds.length) { input.cancelAll(); table.clear(); G.workIds = []; if (menuPage === 'works') setMenu('works'); }
-    if (G.currentId === id && G.current) { if (stage !== undefined) setStage(stage); return; }
+    if (G.currentId === id && G.current) {
+      // 學生從選單再選一次同一個教具:回到預設步驟(例如之前被老師帶到齒輪「問題」步驟,A / B 齒輪是藏起來的)
+      const want = stage ?? G.current.defaultStage ?? 0;
+      if (want !== G.stage) setStage(want);
+      return;
+    }
     G.busy = true;
     try {
       const prev = G.currentId;
