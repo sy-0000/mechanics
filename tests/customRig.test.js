@@ -133,3 +133,61 @@ describe('老師把自訂教具放上中央桌', () => {
     expect(s.table?.aid ?? s.state?.table?.aid).toBe('cus_abc');
   });
 });
+
+const fourBar = (over = {}) => ({
+  version: 1, title: '四連桿',
+  parts: [
+    { id: 'crank', node: 'Crank', joint: { type: 'rotary', axis: [0, 0, 1], pivot: [0, 0.1, 0] } },
+    { id: 'rocker', node: 'Rocker', joint: { type: 'rotary', axis: [0, 0, 1], pivot: [0.1, 0.1, 0] } },
+    { id: 'coupler', node: 'Coupler', joint: { type: 'rod' } },
+    { id: 'arm', node: 'Arm', joint: { type: 'rotary', axis: [0, 0, 1], pivot: [0.1, 0.1, 0.02] } },
+  ],
+  links: [
+    { type: 'fourBar', crank: 'crank', rocker: 'rocker', coupler: 'coupler', r2: 0.03, r3: 0.1, r4: 0.07, crank0: 90, ...over },
+    { type: 'linear', from: 'rocker', to: 'arm', ratio: 1 },
+  ],
+  motor: { part: 'crank', rpm: 30 },
+});
+
+describe('四連桿(fourBar)', () => {
+  it('曲柄搖桿:整圈都裝得起來、建模姿勢 = 0、連桿長度不變、下游 linear 跟著搖桿', () => {
+    const v = validateRig(fourBar());
+    expect(v.errors).toEqual([]);
+    const rig = v.rig, L = rig.links[0];
+    const s0 = solveRig(rig, { crank: 0 });
+    expect(s0.ok).toBe(true);
+    expect(s0.get('rocker').value).toBeCloseTo(0, 12);
+    expect(s0.get('coupler').angle).toBeCloseTo(0, 12);
+    let lo = Infinity, hi = -Infinity;
+    for (let th = 0; th < 2 * Math.PI; th += 0.1) {
+      const s = solveRig(rig, { crank: th });
+      expect(s.ok).toBe(true);
+      const t4 = L.rest.theta4 + s.get('rocker').value, t3 = L.rest.theta3 + s.get('coupler').angle;
+      const A = [L.rest.A.x + s.get('coupler').pin[0], L.rest.A.y + s.get('coupler').pin[1]];
+      const B = [L.r1 + L.r4 * Math.cos(t4), L.r4 * Math.sin(t4)];
+      expect(Math.hypot(B[0] - A[0], B[1] - A[1])).toBeCloseTo(0.1, 9);                 // 連桿長
+      expect(Math.atan2(B[1] - A[1], B[0] - A[0])).toBeCloseTo(Math.atan2(Math.sin(t3), Math.cos(t3)), 9);   // 連桿角
+      expect(s.get('arm').value).toBeCloseTo(s.get('rocker').value, 12);
+      lo = Math.min(lo, s.get('rocker').value); hi = Math.max(hi, s.get('rocker').value);
+    }
+    expect(hi - lo).toBeGreaterThan(0.5);                       // 搖桿有擺動
+    expect(grabTarget(rig, 'rocker', 0.1)).toBe(null);           // 搖桿不能反推
+    expect(grabTarget(rig, 'crank', 0.1)).toEqual({ id: 'crank', d: 0.1 });
+  });
+  it('非葛氏:某些曲柄角裝不起來 → ok = false', () => {
+    const { rig } = validateRig(fourBar({ r2: 0.06, r3: 0.05, r4: 0.06, crank0: 60 }));
+    let bad = 0;
+    for (let th = 0; th < 2 * Math.PI; th += 0.1) if (!solveRig(rig, { crank: th }).ok) bad++;
+    expect(bad).toBeGreaterThan(0);
+  });
+  it('擋錯誤:軸不平行、不同平面、缺 crank0、建模姿勢裝不起來、branch', () => {
+    const a = fourBar(); a.parts[1].joint.axis = [0, 1, 0];
+    expect(validateRig(a).errors.some(e => /平行/.test(e.msg))).toBe(true);
+    const b = fourBar(); b.parts[1].joint.pivot = [0.1, 0.1, 0.05];
+    expect(validateRig(b).errors.some(e => /同一個平面/.test(e.msg))).toBe(true);
+    const c = fourBar(); delete c.links[0].crank0;
+    expect(validateRig(c).errors.some(e => e.path === 'links[0].crank0')).toBe(true);
+    expect(validateRig(fourBar({ r3: 0.01 })).errors.some(e => /裝不起來/.test(e.msg))).toBe(true);
+    expect(validateRig(fourBar({ branch: 2 })).errors.some(e => e.path === 'links[0].branch')).toBe(true);
+  });
+});

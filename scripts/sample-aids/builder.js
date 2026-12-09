@@ -58,3 +58,46 @@ export const RIG = {
 };
 
 export const exportGLB = root => new GLTFExporter().parseAsync(root, { binary: true });
+
+// ---------------- 範例二:四連桿(曲柄搖桿,雨刷式)----------------
+import { solve as solveFourBar } from '/src/kinematics/fourBar.js';
+export const FB = { O2: [-0.06, 0.12, 0], O4: [0.04, 0.12, 0], r2: 0.03, r3: 0.1, r4: 0.07, crank0: 90 };
+/** 兩點之間的桿(圓頭方條),放在世界座標。 */
+function barBetween(a, b, w, t, z, color) {
+  const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const g = new THREE.BoxGeometry(len + w, w, t); g.translate(len / 2, 0, 0);
+  const m = new THREE.Mesh(g, mat(color));
+  m.position.set(a[0], a[1], z); m.rotation.z = Math.atan2(b[1] - a[1], b[0] - a[0]);
+  return m;
+}
+export function buildFourBar() {
+  const { O2, O4, r2, r3, r4, crank0 } = FB, r1 = O4[0] - O2[0];
+  const s = solveFourBar(r1, r2, r3, r4, crank0 * Math.PI / 180, 1);
+  const A = [O2[0] + s.A.x, O2[1] + s.A.y], B = [O2[0] + s.B.x, O2[1] + s.B.y];
+  const root = new THREE.Group(); root.name = 'FourBarAid';
+  const base = new THREE.Group(); base.name = 'Base';
+  const plate = box(0.3, 0.2, 0.012, '#6B4A33'); plate.position.set(-0.01, 0.12, -0.02); base.add(plate);
+  const foot = box(0.34, 0.02, 0.1, '#5A3A28'); foot.position.set(-0.01, 0.01, 0.01); base.add(foot);
+  for (const o of [O2, O4]) { const c = cyl(0.008, 0.03, '#8A8F94'); c.rotation.x = Math.PI / 2; c.position.set(o[0], o[1], 0); base.add(c); }
+  root.add(base);
+  const crank = barBetween(O2, A, 0.014, 0.006, 0.006, '#C08054'); crank.name = 'Crank'; root.add(crank);
+  const coupler = barBetween(A, B, 0.012, 0.006, 0.014, '#DBBE62'); coupler.name = 'Coupler'; root.add(coupler);
+  const rocker = barBetween(O4, B, 0.014, 0.006, 0.006, '#75A17B'); rocker.name = 'Rocker'; root.add(rocker);
+  const arm = barBetween(O4, [O4[0], O4[1] + 0.13], 0.008, 0.004, 0.024, '#2E2E30'); arm.name = 'Wiper_Arm'; root.add(arm);
+  return root;
+}
+export const RIG2 = {
+  version: 1, title: '四連桿雨刷',
+  parts: [
+    { id: 'crank', node: 'Crank', label: '曲柄', joint: { type: 'rotary', axis: [0, 0, 1], pivot: FB.O2 } },
+    { id: 'rocker', node: 'Rocker', label: '搖桿', joint: { type: 'rotary', axis: [0, 0, 1], pivot: FB.O4 } },
+    { id: 'coupler', node: 'Coupler', label: '連桿', joint: { type: 'rod' } },
+    { id: 'arm', node: 'Wiper_Arm', label: '雨刷', joint: { type: 'rotary', axis: [0, 0, 1], pivot: FB.O4 } },
+  ],
+  links: [
+    { type: 'fourBar', crank: 'crank', rocker: 'rocker', coupler: 'coupler', r2: FB.r2, r3: FB.r3, r4: FB.r4, crank0: FB.crank0 },
+    { type: 'linear', from: 'rocker', to: 'arm', ratio: 1 },
+  ],
+  motor: { part: 'crank', rpm: 30 },
+  readouts: [{ part: 'crank' }, { part: 'rocker' }],
+};

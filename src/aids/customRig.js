@@ -9,6 +9,8 @@
 // 連動(links):
 //   linear     :to = from × ratio + offset(齒輪 rad→rad、齒條 rad→m、皮帶…)
 //   sliderCrank:曲柄(rotary)→ 滑塊(slide)+ 連桿(rod,可省略)。建模姿勢:曲柄指向滑塊(θ = 0,滑塊在最遠處)
+//   fourBar    :曲柄(rotary)→ 搖桿(rotary)+ 連桿(rod,可省略)。機架 = 兩根轉軸的距離;建模姿勢的曲柄角 = crank0(度,從曲柄軸指向搖桿軸的方向量)
+//               轉到裝不起來的角度(非葛氏、死點外)會卡住:solveRig 回傳 ok = false
 // 沒有被任何連動帶動的零件 = 自由度(學生可以直接轉 / 拉,馬達也只能裝在這種零件上)。
 
 export const RIG_LIMITS = Object.freeze({
@@ -19,6 +21,7 @@ export const RIG_LIMITS = Object.freeze({
 });
 const ID_RE = /^[A-Za-z0-9_-]{1,24}$/;
 const DEG = Math.PI / 180;
+import { solve as solveFourBar } from '../kinematics/fourBar.js';
 
 /** 和 three.js PropertyBinding.sanitizeNodeName 一樣(GLTFLoader 載入後的節點名)。 */
 export const sanitizeNodeName = n => String(n).replace(/\s/g, '_').replace(/[[\].:/]/g, '');
@@ -28,6 +31,7 @@ const vec3 = v => Array.isArray(v) && v.length === 3 && v.every(num);
 const norm = v => { const l = Math.hypot(...v); return v.map(x => x / l); };
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const clean = (s, n) => [...String(s ?? '').replace(/<[^>]*>/g, '').replace(/[<>&"'`\u0000-\u001f\u007f]/g, '').trim()].slice(0, n).join('');
 
 /**
@@ -105,10 +109,35 @@ export function validateRig(raw, glb = null) {
       if (r) setDriver(l.rod, o, `${at}.rod`);
       return o;
     }
-    err(`${at}.type`, 'type 只能是 linear、sliderCrank');
+    if (l.type === 'fourBar') {
+      const c = byId.get(l.crank), k = byId.get(l.rocker), r = l.coupler === undefined ? null : byId.get(l.coupler);
+      if (!c || c.joint.type !== 'rotary') err(`${at}.crank`, 'crank 要是 rotary 零件');
+      if (!k || k.joint.type !== 'rotary') err(`${at}.rocker`, 'rocker 要是 rotary 零件');
+      if (l.coupler !== undefined && (!r || r.joint.type !== 'rod')) err(`${at}.coupler`, 'coupler 要是 rod 零件');
+      if (![l.r2, l.r3, l.r4].every(v => num(v) && v > 0)) err(at, '曲柄 r2、連桿 r3、搖桿 r4(公尺)都要大於 0');
+      if (!num(l.crank0)) err(`${at}.crank0`, 'crank0 要填建模姿勢的曲柄角(度)');
+      if (l.branch !== undefined && l.branch !== 1 && l.branch !== -1) err(`${at}.branch`, 'branch 只能是 1 或 -1');
+      const o = { type: 'fourBar', crank: l.crank, rocker: l.rocker, coupler: l.coupler ?? null, r2: l.r2, r3: l.r3, r4: l.r4, crank0: (l.crank0 ?? 0) * DEG, branch: l.branch ?? 1 };
+      if (c?.joint.axis && k?.joint.axis && c.joint.pivot && k.joint.pivot && !errors.length) {
+        const n = c.joint.axis, g = sub(k.joint.pivot, c.joint.pivot), r1 = Math.hypot(...g);
+        if (Math.abs(dot(n, k.joint.axis)) < 0.999) err(at, '曲柄和搖桿的 axis 要平行');
+        else if (r1 < 1e-4) err(at, '曲柄軸和搖桿軸不能在同一點');
+        else if (Math.abs(dot(g, n)) > Math.max(0.001, r1 * 0.01)) err(at, '曲柄軸和搖桿軸要在同一個平面上(兩軸連線要和 axis 垂直)');
+        else {
+          const u = norm(g), v = cross(n, u);
+          const rest = solveFourBar(r1, o.r2, o.r3, o.r4, o.crank0, o.branch);
+          if (!rest.ok) err(at, '建模姿勢裝不起來:檢查 r2、r3、r4 和 crank0');
+          else Object.assign(o, { r1, n, u, v, rest });
+        }
+      }
+      if (k) setDriver(l.rocker, o, `${at}.rocker`);
+      if (r) setDriver(l.coupler, o, `${at}.coupler`);
+      return o;
+    }
+    err(`${at}.type`, 'type 只能是 linear、sliderCrank、fourBar');
     return null;
   }).filter(Boolean);
-  for (const p of outParts) if (p.joint.type === 'rod' && !driver.has(p.id)) err(`parts`, `rod 零件 ${p.id} 要由 sliderCrank 帶動`);
+  for (const p of outParts) if (p.joint.type === 'rod' && !driver.has(p.id)) err(`parts`, `rod 零件 ${p.id} 要由 sliderCrank 或 fourBar 帶動`);
 
   // 不能有循環
   const order = [];
@@ -119,7 +148,7 @@ export function validateRig(raw, glb = null) {
       if (state.get(id) === 1) return false;
       state.set(id, 1);
       const l = driver.get(id);
-      const src = l ? (l.type === 'linear' ? l.from : l.crank) : null;
+      const src = l ? (l.type === 'linear' ? l.from : l.crank) : null;   // sliderCrank / fourBar 的來源都是 crank
       if (src && !visit(src)) return false;
       state.set(id, 2); order.push(id); return true;
     };
@@ -168,10 +197,14 @@ function checkNodes(parts, glb, err) {
   }
 }
 
+/** 這個連動帶動哪些零件。 */
+export const linkTargets = l => l.type === 'linear' ? [l.to] : l.type === 'sliderCrank' ? [l.slider, l.rod].filter(Boolean) : [l.rocker, l.coupler].filter(Boolean);
+/** 零件 id → 帶動它的連動。 */
+const drivenBy = rig => { const m = new Map(); for (const l of rig.links) for (const t of linkTargets(l)) m.set(t, l); return m; };
+
 /** 自由度:沒有被帶動的零件 id。 */
 export function freeParts(rig) {
-  const driven = new Set();
-  for (const l of rig.links) { if (l.type === 'linear') driven.add(l.to); else { driven.add(l.slider); if (l.rod) driven.add(l.rod); } }
+  const driven = drivenBy(rig);
   return rig.parts.filter(p => !driven.has(p.id)).map(p => p.id);
 }
 
@@ -185,44 +218,60 @@ export function clampJoint(part, v) {
 /**
  * 求解:free = { 自由度 id: 值 } → 每個零件的姿勢值。
  * 回傳 Map id → { value }(rotary 弧度、slide 公尺);rod 另有 { angle, pin: [du, dv] }(相對建模姿勢,單位公尺 / 弧度)。
- * sliderCrank 無解(理論上 l > r 永遠有解)時滑塊停在最近的值。
+ * 四連桿裝不起來時 map.ok = false(呼叫端要退回上一個值:卡住)。
  */
 export function solveRig(rig, free) {
   const byId = new Map(rig.parts.map(p => [p.id, p]));
-  const linkTo = new Map();
-  for (const l of rig.links) { if (l.type === 'linear') linkTo.set(l.to, l); else { linkTo.set(l.slider, l); if (l.rod) linkTo.set(l.rod, l); } }
-  const out = new Map();
+  const linkTo = drivenBy(rig);
+  const out = new Map(); out.ok = true;
   for (const id of rig.order) {
     const l = linkTo.get(id), p = byId.get(id);
     if (!l) { out.set(id, { value: clampJoint(p, free[id] ?? 0) }); continue; }
     if (l.type === 'linear') { out.set(id, { value: out.get(l.from).value * l.ratio + l.offset }); continue; }
-    const th = out.get(l.crank).value, s = Math.sin(th), c = Math.cos(th);
-    if (id === l.slider) out.set(id, { value: l.r * c + Math.sqrt(Math.max(0, l.l * l.l - l.r * l.r * s * s)) - (l.r + l.l) });
-    else out.set(id, { value: 0, angle: -Math.asin((l.r * s) / l.l), pin: [l.r * (c - 1), l.r * s] });
+    const th = out.get(l.crank).value;
+    if (l.type === 'sliderCrank') {
+      const s = Math.sin(th), c = Math.cos(th);
+      if (id === l.slider) out.set(id, { value: l.r * c + Math.sqrt(Math.max(0, l.l * l.l - l.r * l.r * s * s)) - (l.r + l.l) });
+      else out.set(id, { value: 0, angle: -Math.asin((l.r * s) / l.l), pin: [l.r * (c - 1), l.r * s] });
+      continue;
+    }
+    // fourBar:θ2 = 建模角 + 曲柄轉過的角度
+    const f = solveFourBar(l.r1, l.r2, l.r3, l.r4, l.crank0 + th, l.branch);
+    if (!f.ok) { out.ok = false; out.set(id, id === l.rocker ? { value: 0 } : { value: 0, angle: 0, pin: [0, 0] }); continue; }
+    if (id === l.rocker) out.set(id, { value: unwrap(f.theta4 - l.rest.theta4) });
+    else out.set(id, { value: 0, angle: unwrap(f.theta3 - l.rest.theta3), pin: [f.A.x - l.rest.A.x, f.A.y - l.rest.A.y] });
   }
   return out;
 }
+const unwrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 /**
  * 抓住某個零件、轉 / 拉了 d(rotary 弧度、slide 公尺)→ 換算成要加在哪個自由度、加多少。
  * linear 連動鏈可以反推(除以 ratio 的乘積);滑塊、連桿(sliderCrank)不能直接抓 → null。
  */
 export function grabTarget(rig, id, d) {
-  const linkTo = new Map();
-  for (const l of rig.links) { if (l.type === 'linear') linkTo.set(l.to, l); else { linkTo.set(l.slider, l); if (l.rod) linkTo.set(l.rod, l); } }
+  const linkTo = drivenBy(rig);
   let cur = id, k = 1;
   for (let guard = 0; guard < 100; guard++) {
     const l = linkTo.get(cur);
     if (!l) return { id: cur, d: d / k };
-    if (l.type !== 'linear') return null;
+    if (l.type !== 'linear') return null;   // 滑塊、搖桿、連桿:不能反推
     k *= l.ratio; cur = l.from;
   }
   return null;
 }
 
-/** sliderCrank 的平面座標軸:u = 滑塊方向,v = 曲柄軸 × u(曲柄正轉時銷往 +v)。 */
+/** 曲柄平面的座標軸:sliderCrank u = 滑塊方向;fourBar u = 曲柄軸指向搖桿軸。v = n × u(曲柄正轉時往 +v)。 */
 export function crankFrame(rig, link) {
+  if (link.type === 'fourBar') return { n: link.n, u: link.u, v: link.v };
   const byId = new Map(rig.parts.map(p => [p.id, p]));
   const n = byId.get(link.crank).joint.axis, u = byId.get(link.slider).joint.axis;
   return { n, u, v: cross(n, u) };
+}
+
+/** 連桿(rod)在建模姿勢的銷位置(曲柄端,GLB 座標)。 */
+export function rodRest(rig, link) {
+  const c = rig.parts.find(p => p.id === link.crank).joint.pivot, f = crankFrame(rig, link);
+  const [du, dv] = link.type === 'fourBar' ? [link.rest.A.x, link.rest.A.y] : [link.r, 0];
+  return [0, 1, 2].map(i => c[i] + f.u[i] * du + f.v[i] * dv);
 }

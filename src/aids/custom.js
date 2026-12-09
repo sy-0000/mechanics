@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { toStandard } from '../works/loader.js';
-import { validateRig, solveRig, grabTarget, freeParts, sanitizeNodeName, crankFrame, RIG_LIMITS } from './customRig.js';
+import { validateRig, solveRig, grabTarget, freeParts, sanitizeNodeName, crankFrame, rodRest, linkTargets, RIG_LIMITS } from './customRig.js';
 import { createButton, createDisplay } from './parts.js';
 import { SEM } from './kit.js';
 import { sfx, motorStart, motorStop, motorSet } from '../audio/sfx.js';
@@ -60,16 +60,13 @@ export async function createCustomAid(ctx, src) {
   const parts = new Map(rig.parts.map(p => [p.id, p]));
   const joints = new Map();     // id → { group, part, rest: {pos, quat} }
   const byName = new Map(); model.traverse(o => { if (o.name && !byName.has(o.name)) byName.set(o.name, o); });
-  const sliderCranks = rig.links.filter(l => l.type === 'sliderCrank');
+  const rodLink = id => rig.links.find(k => k.type !== 'linear' && linkTargets(k).includes(id));
   for (const p of rig.parts) {
     const node = byName.get(sanitizeNodeName(p.node));
     if (!node) return fail(`找不到節點 ${p.node}`);
     const g = new THREE.Group(); g.name = `joint:${p.id}`;
     if (p.joint.type === 'rotary') g.position.fromArray(p.joint.pivot);
-    if (p.joint.type === 'rod') {                      // 連桿:群組放在建模姿勢的曲柄銷位置
-      const l = sliderCranks.find(k => k.rod === p.id), cr = parts.get(l.crank), f = crankFrame(rig, l);
-      g.position.fromArray(cr.joint.pivot).addScaledVector(new THREE.Vector3(...f.u), l.r);
-    }
+    if (p.joint.type === 'rod') g.position.fromArray(rodRest(rig, rodLink(p.id)));   // 連桿:群組放在建模姿勢的曲柄銷位置
     model.add(g); g.updateMatrixWorld(true);
     g.attach(node);                                    // 保持世界姿勢,改掛到關節群組下
     joints.set(p.id, { group: g, part: p, rest: g.position.clone() });
@@ -81,18 +78,21 @@ export async function createCustomAid(ctx, src) {
   const _q = new THREE.Quaternion(), _a = new THREE.Vector3();
   function pose() {
     const sol = solveRig(rig, free);
+    if (!sol.ok) return false;                         // 四連桿裝不起來:不更新姿勢
     for (const [id, j] of joints) {
       const s = sol.get(id), t = j.part.joint;
       if (t.type === 'rotary') j.group.quaternion.setFromAxisAngle(_a.fromArray(t.axis), s.value);
       else if (t.type === 'slide') j.group.position.copy(j.rest).addScaledVector(_a.fromArray(t.axis), s.value);
       else {
-        const l = sliderCranks.find(k => k.rod === id), f = crankFrame(rig, l);
+        const f = crankFrame(rig, rodLink(id));
         j.group.position.copy(j.rest).addScaledVector(_a.fromArray(f.u), s.pin[0]).addScaledVector(_a.fromArray(f.v), s.pin[1]);
         j.group.quaternion.setFromAxisAngle(_a.fromArray(f.n), s.angle);
       }
       S.values.set(id, s.value);
     }
+    return true;
   }
+  function jam() { if (performance.now() - (S.jamAt ?? 0) > 300) { S.jamAt = performance.now(); sfx.jam(); ctx.feel('jam'); } }
 
   // ---------------- 互動 ----------------
   function nudge(id, d) {
@@ -105,7 +105,7 @@ export async function createCustomAid(ctx, src) {
       if (free[t.id] === before && t.d !== 0) { sfx.limit(); ctx.feel('limit'); }
     }
     S.lastMove = performance.now();
-    pose();
+    if (!pose()) { free[t.id] = before; jam(); }       // 轉到裝不起來的位置:卡住
   }
   for (const [id, j] of joints) {
     if (!grabTarget(rig, id, 1)) continue;                          // 滑塊、連桿:不能直接抓
@@ -146,7 +146,11 @@ export async function createCustomAid(ctx, src) {
   return {
     root, defaultStage: 0, stages: [rig.title],
     update(dt) {
-      if (S.motor) { free[rig.motor.part] += rig.motor.rpm / 60 * 2 * Math.PI * dt; S.lastMove = performance.now(); motorSet(0.5, 0); pose(); }
+      if (S.motor) {
+        const k = rig.motor.part, before = free[k];
+        free[k] += rig.motor.rpm / 60 * 2 * Math.PI * dt; S.lastMove = performance.now();
+        if (pose()) motorSet(0.5, 0); else { free[k] = before; motorSet(0.15, 1); jam(); }   // 馬達卡住(非葛氏):停在原地
+      }
       if (dt > 0) for (const [id, v] of S.values) {
         const k = 1 - Math.exp(-dt * 4), r = ((v - (S.prev.get(id) ?? v)) / dt);
         S.rate.set(id, (S.rate.get(id) ?? 0) + (r - (S.rate.get(id) ?? 0)) * k); S.prev.set(id, v);

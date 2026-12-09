@@ -231,6 +231,7 @@
 | Worker:`custom_aids` 表(migration 0002)、上傳 / 列表 / 刪除、`/files/aids/`、教室只能用自己的、join 附名稱、容量計算 | ✅ 整合測試 `tests/customAids.integration.test.js` |
 | 老師頁:自訂教具頁(檢查、列出節點名稱、預覽、上傳、刪除)、編輯器勾選、控場頁顯示名稱 | ✅ `scripts/e2e-custom-aids.mjs` 全部 OK |
 | 同步協定接受 `cus_` id(老師放上中央桌、學生進度) | ✅ |
+| 四連桿 `fourBar`(曲柄 → 搖桿 + 連桿,裝不起來時卡住) | ✅ 單元測試:整圈連桿長度與角度一致、非葛氏會回報卡住、錯誤訊息;範例 `cus_sample2` 在 3D 教室擺動約 50° |
 
 ## 效能(這個環境量得到的數字)
 

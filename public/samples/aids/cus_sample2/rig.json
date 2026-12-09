@@ -1,0 +1,98 @@
+{
+  "version": 1,
+  "title": "四連桿雨刷",
+  "parts": [
+    {
+      "id": "crank",
+      "node": "Crank",
+      "label": "曲柄",
+      "joint": {
+        "type": "rotary",
+        "axis": [
+          0,
+          0,
+          1
+        ],
+        "pivot": [
+          -0.06,
+          0.12,
+          0
+        ]
+      }
+    },
+    {
+      "id": "rocker",
+      "node": "Rocker",
+      "label": "搖桿",
+      "joint": {
+        "type": "rotary",
+        "axis": [
+          0,
+          0,
+          1
+        ],
+        "pivot": [
+          0.04,
+          0.12,
+          0
+        ]
+      }
+    },
+    {
+      "id": "coupler",
+      "node": "Coupler",
+      "label": "連桿",
+      "joint": {
+        "type": "rod"
+      }
+    },
+    {
+      "id": "arm",
+      "node": "Wiper_Arm",
+      "label": "雨刷",
+      "joint": {
+        "type": "rotary",
+        "axis": [
+          0,
+          0,
+          1
+        ],
+        "pivot": [
+          0.04,
+          0.12,
+          0
+        ]
+      }
+    }
+  ],
+  "links": [
+    {
+      "type": "fourBar",
+      "crank": "crank",
+      "rocker": "rocker",
+      "coupler": "coupler",
+      "r2": 0.03,
+      "r3": 0.1,
+      "r4": 0.07,
+      "crank0": 90
+    },
+    {
+      "type": "linear",
+      "from": "rocker",
+      "to": "arm",
+      "ratio": 1
+    }
+  ],
+  "motor": {
+    "part": "crank",
+    "rpm": 30
+  },
+  "readouts": [
+    {
+      "part": "crank"
+    },
+    {
+      "part": "rocker"
+    }
+  ]
+}

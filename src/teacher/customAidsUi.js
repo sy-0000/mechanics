@@ -22,7 +22,7 @@ export async function customAidsView(app, { onBack }) {
     <section class="card col">
       <h3>上傳新的自訂教具</h3>
       <p class="hint">一個 GLB 模型(≤ ${L.glbBytes / 1048576} MB、≤ ${L.tris.toLocaleString()} 面)+ 一個 rig.json(哪些零件會轉、會滑、怎麼連動)。
-        範例(齒輪 + 曲柄滑塊):<a href="/samples/aids/cus_sample1/model.glb" download="sample-model.glb">model.glb</a>、<a href="/samples/aids/cus_sample1/rig.json" download="sample-rig.json">rig.json</a>。</p>
+        範例(齒輪 + 曲柄滑塊):<a href="/samples/aids/cus_sample1/model.glb" download="sample-model.glb">model.glb</a>、<a href="/samples/aids/cus_sample1/rig.json" download="sample-rig.json">rig.json</a>;四連桿雨刷:<a href="/samples/aids/cus_sample2/model.glb" download="fourbar-model.glb">model.glb</a>、<a href="/samples/aids/cus_sample2/rig.json" download="fourbar-rig.json">rig.json</a>。</p>
       <div class="row">
         <label class="button">選 GLB 模型<input type="file" id="glb" accept=".glb,model/gltf-binary" hidden></label><span id="glbName" class="hint">還沒選</span>
         <label class="button">選 rig.json<input type="file" id="rig" accept=".json,application/json" hidden></label><span id="rigName" class="hint">還沒選</span>

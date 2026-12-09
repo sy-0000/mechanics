@@ -11,13 +11,14 @@ page.on('pageerror', e => console.log('[pageerror]', e.message));
 await page.goto(`${BASE}teacher.html`, { waitUntil: 'domcontentloaded' });
 const out = await page.evaluate(async () => {
   const B = await import('/scripts/sample-aids/builder.js');
-  const u = new Uint8Array(await B.exportGLB(B.build())); let s = '';
-  for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000));
-  return { glb: btoa(s), rig: B.RIG };
+  const b64 = async root => { const u = new Uint8Array(await B.exportGLB(root)); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s); };
+  return [{ id: 'cus_sample1', glb: await b64(B.build()), rig: B.RIG }, { id: 'cus_sample2', glb: await b64(B.buildFourBar()), rig: B.RIG2 }];
 });
-const dir = 'public/samples/aids/cus_sample1'; mkdirSync(dir, { recursive: true });
-writeFileSync(`${dir}/model.glb`, Buffer.from(out.glb, 'base64'));
-writeFileSync(`${dir}/rig.json`, JSON.stringify(out.rig, null, 2) + '\n');
-writeFileSync('public/samples/aids/catalog.json', JSON.stringify([{ id: 'cus_sample1', title: out.rig.title }], null, 2) + '\n');
-console.log('ok', Buffer.from(out.glb, 'base64').length, 'bytes');
+for (const a of out) {
+  const dir = `public/samples/aids/${a.id}`; mkdirSync(dir, { recursive: true });
+  writeFileSync(`${dir}/model.glb`, Buffer.from(a.glb, 'base64'));
+  writeFileSync(`${dir}/rig.json`, JSON.stringify(a.rig, null, 2) + '\n');
+  console.log(a.id, Buffer.from(a.glb, 'base64').length, 'bytes');
+}
+writeFileSync('public/samples/aids/catalog.json', JSON.stringify(out.map(a => ({ id: a.id, title: a.rig.title })), null, 2) + '\n');
 await browser.close();
