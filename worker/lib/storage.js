@@ -12,8 +12,9 @@ export const storageLimit = env => env.STORAGE_LIMIT_BYTES !== undefined ? Numbe
 export async function storageUsed(db) {
   const r = await db.prepare(`SELECT
       (SELECT COALESCE(SUM(bytes_full + bytes_lod), 0) + COUNT(*) * ?1 FROM works) AS works,
-      (SELECT COALESCE(SUM(bytes), 0) FROM board_assets) AS boards`).bind(L.thumbBytes).first();
-  return r.works + r.boards;
+      (SELECT COALESCE(SUM(bytes), 0) FROM board_assets) AS boards,
+      (SELECT COALESCE(SUM(bytes), 0) FROM custom_aids) AS aids`).bind(L.thumbBytes).first();
+  return r.works + r.boards + r.aids;
 }
 
 /** 加上這次要上傳的 incoming 位元組後若超過上限,丟 507。 */

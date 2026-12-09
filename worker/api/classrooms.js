@@ -1,7 +1,8 @@
 // 教室 CRUD(規格 v3 第 5、12 節)。老師只能看到、改到自己的教室;別人的教室一律回 404(不洩漏是否存在)。
 // 作品屬於上傳時的教室:櫃子 / 展示組只能放「同一位老師的教室裡已核准的作品」或「預設作品」。
 import DEFAULT_CLASSROOM from '../../src/scenes/workshop/default-classroom.json';
-import { validateClassroom, migrateClassroom } from '../../src/net/classroomSchema.js';
+import { validateClassroom, migrateClassroom, CUSTOM_AID_RE } from '../../src/net/classroomSchema.js';
+import { ownedCustomAids } from './customAids.js';
 import { randomCode, newId } from '../lib/crypto.js';
 import { json, fail, readJson } from '../lib/http.js';
 import { requireTeacher } from './auth.js';
@@ -25,6 +26,11 @@ async function checkConfig(env, cfg, teacherId) {
     const { results } = await env.DB.prepare(`SELECT id FROM works WHERE status = 'approved' AND (is_default = 1 OR classroom_id IN (SELECT id FROM classrooms WHERE teacher_id = ?)) AND id IN (${ids.map(() => '?').join(',')})`).bind(teacherId, ...ids).all();
     const ok = new Set(results.map(r => r.id)), bad = ids.filter(id => !ok.has(id));
     if (bad.length) fail(400, 'works_not_approved', '有作品不存在、還沒核准,或不是你的教室的作品', { works: bad });
+  }
+  const cus = (cfg.aids ?? []).filter(a => CUSTOM_AID_RE.test(a));
+  if (cus.length) {
+    const ok = new Set((await ownedCustomAids(env, teacherId, cus)).map(a => a.id)), bad = cus.filter(a => !ok.has(a));
+    if (bad.length) fail(400, 'custom_aid_not_found', '有自訂教具不存在,或不是你的', { aids: bad });
   }
 }
 

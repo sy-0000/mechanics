@@ -4,6 +4,7 @@
 import { json, fail, clientIp } from '../lib/http.js';
 import { checkRate, hitRate } from '../lib/rate.js';
 import { migrateClassroom } from '../../src/net/classroomSchema.js';
+import { ownedCustomAids } from './customAids.js';
 
 const CODE_RE = /^[A-HJ-KM-NP-Z2-9]{6}$/;
 export const JOIN_FAILS_PER_MIN = 20;
@@ -17,6 +18,7 @@ export async function join(req, env, rawCode) {
   const config = { schema: c.schema, scene: c.scene, title: c.title, aids: c.aids, boardPages: c.boardPages, cabinet: c.cabinet ?? [], showcase: c.showcase ?? [], roster: c.roster ?? [] };
   const ids = [...new Set([...config.cabinet, ...config.showcase.flat()])];
   const works = await worksFor(env, room, ids);
+  const customAids = await ownedCustomAids(env, room.teacher_id, config.aids);
   let onlineSeats = [];
   try {
     const r = await env.LIVE.get(env.LIVE.idFromName(room.id)).fetch('https://live/internal', { method: 'POST', body: JSON.stringify({ type: 'online' }) });
@@ -24,8 +26,8 @@ export async function join(req, env, rawCode) {
   } catch { /* 即時同步暫時不通:不影響進教室 */ }
   return json({
     classroom: { code: room.code, title: room.title, configVersion: room.config_version },
-    config, works, onlineSeats,
-    assetBase: `/files/boards/${room.id}/`, worksBase: '/files/works/',
+    config, works, customAids, onlineSeats,
+    assetBase: `/files/boards/${room.id}/`, worksBase: '/files/works/', aidsBase: '/files/aids/',
   });
 }
 
