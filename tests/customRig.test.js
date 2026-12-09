@@ -119,3 +119,17 @@ describe('教室設定裡的自訂教具', () => {
     expect(validateRig(rig).errors).toEqual([]);
   });
 });
+
+import { isAidId, applyCmd } from '../src/net/protocol.js';
+describe('同步協定接受自訂教具 id', () => {
+  it('isAidId', () => {
+    expect(isAidId('wiper')).toBe(true); expect(isAidId('cus_abc')).toBe(true);
+    expect(isAidId('engine')).toBe(false); expect(isAidId('cus_<x>')).toBe(false);
+  });
+});
+describe('老師把自訂教具放上中央桌', () => {
+  it('applyCmd 接受 cus_ id', () => {
+    const s = applyCmd({ mode: 'free', table: { kind: 'empty', aid: null, works: [], stage: 0 }, boardPage: null, view: null }, { table: { kind: 'aid', aid: 'cus_abc', stage: 0 } });
+    expect(s.table?.aid ?? s.state?.table?.aid).toBe('cus_abc');
+  });
+});

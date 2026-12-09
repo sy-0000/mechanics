@@ -14,6 +14,8 @@ export const LEVELS = ['wiper', 'crusher', 'clock', 'bike', 'driver'];   // 示�
 export const RETIRED_AIDS = ['engine', 'gears'];
 export const BONUS_LEVEL = 'crusher';
 export const ALL_AIDS = [...LEVELS];
+/** 內建教具或自訂教具(cus_xxx,老師上傳)的 id。 */
+export const isAidId = id => ALL_AIDS.includes(id) || /^cus_[A-Za-z0-9]{1,32}$/.test(String(id ?? ''));
 
 export const MODES = ['free', 'follow', 'pause'];
 /** 站位(規格 v3 第 4.1 節)。舊名 bench = seat。 */
@@ -103,7 +105,7 @@ export function applyCmd(prev, msg) {
   if (vp) { s.viewpoint = vp; s.viewSeq = (s.viewSeq || 0) + 1; changed = true; }
   if (msg.table && typeof msg.table === 'object' && TABLE_KINDS.includes(msg.table.kind) && msg.table.kind !== 'quiz') {
     const t = msg.table;
-    if (t.kind === 'aid' && ALL_AIDS.includes(t.aid)) {
+    if (t.kind === 'aid' && isAidId(t.aid)) {
       s.table = { kind: 'aid', aid: t.aid, works: [], stage: Number.isInteger(t.stage) && t.stage >= 0 && t.stage <= 20 ? t.stage : 0 };
       changed = true;
     } else if (t.kind === 'works' && Array.isArray(t.works)) {

@@ -5,8 +5,8 @@ import { BADGES } from '../teach/missions.js';
 import { api, esc, downloadJson, STYLE } from './common.js';
 import { preview, author } from './worksUi.js';
 import { editClassroom, EDITOR_STYLE } from './editor.js';
+import { customAidsView, fetchCustomAids, aidName } from './customAidsUi.js';
 
-const AID_NAMES = { wiper: '雨刷', crusher: '壓罐器', clock: '時鐘', bike: '腳踏車', driver: '電動起子' };
 const MODE_NAMES = { free: '自由探索', follow: '全班跟隨', pause: '暫停(請看老師)' };
 const BADGE = Object.fromEntries(BADGES.map(b => [b.id, b]));
 const VIEW_NAMES = { seat: '回到座位', board: '到黑板前', gallery: '到作品櫃前' };
@@ -65,6 +65,7 @@ async function home(msg = '') {
     <div class="row">
       <button class="primary" id="create" ${list.length >= r.data.max ? 'disabled' : ''}>建立教室</button>
       <button id="library">作品庫</button>
+      <button id="customAids">自訂教具</button>
       <label class="button">匯入 classroom.json<input type="file" id="import" accept=".json,application/json" hidden></label>
       <span class="hint">${list.length} / ${r.data.max} 間</span>
     </div>
@@ -98,6 +99,7 @@ async function home(msg = '') {
   };
   pendingSection();
   app.querySelector('#library').onclick = () => worksLibrary();
+  app.querySelector('#customAids').onclick = () => customAidsView(app, { onBack: m => home(m) });
   for (const card of app.querySelectorAll('.classroom')) {
     const id = card.dataset.id, c = list.find(x => x.id === id);
     card.onclick = async e => {
@@ -115,7 +117,7 @@ async function home(msg = '') {
 
 // ---------------- 上課控場 ----------------
 async function live(id) {
-  const [r, wr] = await Promise.all([api('GET', `/api/classrooms/${id}`), api('GET', '/api/works?status=approved')]);
+  const [r, wr, customs] = await Promise.all([api('GET', `/api/classrooms/${id}`), api('GET', '/api/works?status=approved'), fetchCustomAids()]);
   if (!r.ok) return home(r.data.message);
   const room = r.data.classroom, cfg = room.config;
   const works = new Map((wr.data.works ?? []).map(w => [w.id, w]));
@@ -161,7 +163,7 @@ async function live(id) {
       <section class="card"><h3>站位(全員傳送)</h3><div class="row">${Object.entries(VIEW_NAMES).map(([v, n]) => `<button data-view="${v}" class="${s.viewpoint === v ? 'active' : ''}">${n}</button>`).join('')}
         <span class="grow"></span><button id="recenter">全員重新定位</button></div></section>
       <section class="card"><h3>中央桌</h3>
-        <div class="row">${cfg.aids.map(a => `<button data-aid="${a}" class="${t.kind === 'aid' && t.aid === a ? 'active' : ''}">${AID_NAMES[a] ?? a}</button>`).join('')}
+        <div class="row">${cfg.aids.map(a => `<button data-aid="${a}" class="${t.kind === 'aid' && t.aid === a ? 'active' : ''}">${esc(aidName(a, customs))}</button>`).join('')}
           <button data-empty class="${t.kind === 'empty' ? 'active' : ''}">空桌</button></div>
         ${(cfg.showcase ?? []).length ? `<h3 style="margin-top:10px">展示組</h3><div class="row">${cfg.showcase.map((g, i) => `<button data-show="${i}" class="${t.kind === 'works' && t.works.join() === g.join() ? 'active' : ''}" title="${esc(g.map(w => works.get(w)?.title ?? w).join('、'))}">展示組 ${i + 1} ${g.map(thumb).join('')}</button>`).join('')}</div>` : ''}
         <h3 style="margin-top:10px">選作品放上中央桌(最多 4 件)</h3>
@@ -181,7 +183,7 @@ async function live(id) {
       <section class="card"><h3>名冊</h3>
         <table><thead><tr><th>座號</th><th>名字</th><th>狀態</th><th>教具</th><th>徽章</th><th></th></tr></thead><tbody>
         ${fullRoster().map(x => `<tr><td>${x.seat ?? '—'}</td><td>${esc(x.name)}</td><td><span class="dot ${x.online ? 'on' : 'off'}"></span>${x.online ? '上線' : x.absent ? '還沒進來' : '離線'}</td>
-          <td>${AID_NAMES[x.aid] ?? ''}</td><td>${x.badges.filter(b => BADGE[b]).map(b => `<span class="coin" title="${esc(BADGE[b]?.name ?? b)}">${esc(BADGE[b]?.icon ?? '★')}</span>`).join('')}</td>
+          <td>${x.aid ? esc(aidName(x.aid, customs)) : ''}</td><td>${x.badges.filter(b => BADGE[b]).map(b => `<span class="coin" title="${esc(BADGE[b]?.name ?? b)}">${esc(BADGE[b]?.icon ?? '★')}</span>`).join('')}</td>
           <td>${x.seat && !x.absent ? `<button class="small" data-kick="${x.seat}">移出</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="6" class="hint">還沒有學生進來。學生在起始頁輸入教室代碼 ' + esc(room.code) + '。</td></tr>'}
         </tbody></table></section>`}`;
     app.querySelector('#back').onclick = () => { closedByUs = true; clearInterval(ping); ws?.close(); home(); };

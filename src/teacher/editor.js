@@ -6,11 +6,11 @@ import { preview, author } from './worksUi.js';
 import { createBoardPreview, previewProblems } from './boardPreview.js';
 import { validateClassroom, migrateClassroom, LIMITS, visibleLength } from '../net/classroomSchema.js';
 import { ALL_AIDS } from '../net/protocol.js';
+import { fetchCustomAids, aidName } from './customAidsUi.js';
 import { assetUrl } from '../app/boardPages.js';
 import { processBoardImage, checkFile } from '../app/boardImage.js';
 import { parseRoster, toSlots, fromSlots, placeInSlots, removeFromSlots, nextId, newPage, newQuestion, textToLines, move, errorsByTab, CABINET_SLOTS, SHOWCASE_SLOTS, MAX_SHOWCASES } from './editorModel.js';
 
-const AID_NAMES = { wiper: '雨刷', crusher: '壓罐器', clock: '時鐘', bike: '腳踏車', driver: '電動起子' };
 const TABS = [['basic', '基本與教具'], ['board', '黑板'], ['cabinet', '作品櫃'], ['quiz', '測驗'], ['roster', '名冊'], ['io', '匯入 / 匯出']];
 const ZONE_NAMES = { left: '左塊', center: '中區', right: '右區' };
 const LETTERS = ['A', 'B', 'C', 'D'];
@@ -54,7 +54,7 @@ export const EDITOR_STYLE = `
 /** 打開教室編輯器。tab:一開始的分頁。 */
 export async function editClassroom(app, id, { onBack, tab = 'basic' } = {}) {
   app.innerHTML = '<p class="hint">載入中…</p>';
-  const [cr, wr] = await Promise.all([api('GET', `/api/classrooms/${id}`), api('GET', '/api/works?status=approved')]);
+  const [cr, wr, customs] = await Promise.all([api('GET', `/api/classrooms/${id}`), api('GET', '/api/works?status=approved'), fetchCustomAids()]);
   if (!cr.ok) return onBack?.(cr.data.message);
   const room = cr.data.classroom;
   let draft = structuredClone(room.config), version = room.configVersion, dirty = false, current = tab, pageIdx = 0, selected = null, msg = '';
@@ -129,14 +129,14 @@ export async function editClassroom(app, id, { onBack, tab = 'basic' } = {}) {
 
   // ---------------- 基本與教具 ----------------
   function basicTab(el) {
-    const order = [...draft.aids, ...ALL_AIDS.filter(a => !draft.aids.includes(a))];
+    const order = [...draft.aids, ...[...ALL_AIDS, ...customs.keys()].filter(a => !draft.aids.includes(a))];
     el.innerHTML = `
       <div class="card col" style="max-width:520px"><label>教室名稱(最多 ${LIMITS.title} 字,學生起始頁看得到)<input id="title" maxlength="${LIMITS.title}" value="${esc(draft.title)}"></label></div>
       <div class="card"><h3>教具(勾選的會出現在學生選單;拖曳 ☰ 或按 ↑↓ 調整順序)</h3>
         <ol class="aids">${order.map(a => { const on = draft.aids.includes(a), i = draft.aids.indexOf(a); return `<li data-aid="${a}" class="${on ? '' : 'off'}" draggable="${on}">
-          <span class="handle">☰</span><label class="inline"><input type="checkbox" ${on ? 'checked' : ''}> ${AID_NAMES[a]}</label><span class="grow"></span>
+          <span class="handle">☰</span><label class="inline"><input type="checkbox" ${on ? 'checked' : ''}> ${esc(aidName(a, customs))}</label><span class="grow"></span>
           ${on ? `<button class="small" data-up ${i === 0 ? 'disabled' : ''}>↑</button><button class="small" data-down ${i === draft.aids.length - 1 ? 'disabled' : ''}>↓</button>` : ''}</li>`; }).join('')}</ol>
-        <p class="hint">${draft.aids.length} 個教具。沒有勾選任何教具時,這間教室只能看作品或測驗。</p></div>`;
+        <p class="hint">${draft.aids.length} 個教具(最多 ${LIMITS.aids} 個)。沒有勾選任何教具時,這間教室只能看作品或測驗。自訂教具在「我的教室 → 自訂教具」上傳。</p></div>`;
     el.querySelector('#title').oninput = e => { draft.title = e.target.value; changed(); };
     el.querySelectorAll('li[data-aid]').forEach(li => {
       const a = li.dataset.aid;
