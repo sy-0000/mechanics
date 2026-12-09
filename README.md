@@ -5,6 +5,8 @@
 - Three.js 0.170 + Vite 5,WebXR(Quest 3,手把與手部追蹤)與電腦滑鼠都能完整操作。
 - 部署:一個 Cloudflare Worker(靜態網頁 + Durable Object 即時同步)。
 
+使用說明(入口、老師頁、檔案格式):`docs/使用說明.md`;AI 提示詞:`docs/AI提示詞.md`;上傳測試檔:`test-uploads/`。
+
 ## 本機開發
 
 ```bash

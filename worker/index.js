@@ -2,7 +2,7 @@
 import { json, errorResponse, fail, checkOrigin } from './lib/http.js';
 import * as auth from './api/auth.js';
 import * as classrooms from './api/classrooms.js';
-import { join } from './api/join.js';
+import { join, joinWorks } from './api/join.js';
 import * as works from './api/works.js';
 import * as quiz from './api/quiz.js';
 import { uploadBoardAsset } from './api/boards.js';
@@ -36,6 +36,7 @@ const ROUTES = [
   ['DELETE', '/api/classrooms/:id', classrooms.remove],
   ['POST', '/api/classrooms/:id/code', classrooms.newCode],
   ['GET', '/api/join/:id', join],
+  ['GET', '/api/join/:id/works', joinWorks],
   ['POST', '/api/works', works.upload],
   ['GET', '/api/works/mine', works.mine],
   ['GET', '/api/works', works.list],

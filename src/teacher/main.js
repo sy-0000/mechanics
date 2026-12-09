@@ -1,5 +1,4 @@
-// 老師頁(規格 v3 第 14 節)。P5 先做:登入 / 註冊、我的教室(建立、匯入、匯出、換代碼、刪除)、上課控場。
-// 教室編輯器(黑板、作品櫃、測驗、名冊)、待核准作品、測驗結果在 P9。
+// 老師頁(規格 v3 第 14 節):登入 / 註冊、我的教室、待核准作品、作品庫、上課控場、測驗結果;教室編輯器在 editor.js。
 import { decode, teacher as T, MAX_SERVER_MESSAGE_BYTES } from '../net/protocol.js';
 const LETTERS = ['A', 'B', 'C', 'D'];
 import { BADGES } from '../teach/missions.js';
@@ -121,6 +120,9 @@ async function live(id) {
   const room = r.data.classroom, cfg = room.config;
   const works = new Map((wr.data.works ?? []).map(w => [w.id, w]));
   let state = null, roster = [], ws = null, closedByUs = false, stats = null, note2 = '', pick = [];
+  const cabSet = () => new Set([...(cfg.cabinet ?? []), ...(cfg.showcase ?? []).flat()]);
+  let others = [];
+  const pickBtn = w => `<button class="small ${pick.includes(w) ? 'active' : ''}" data-pick="${esc(w)}">${thumb(w)} ${esc(works.get(w)?.title ?? '')}${works.get(w)?.isDefault ? '(預設)' : ''}</button>`;
   const thumb = wid => `<img alt="" src="/files/works/${esc(wid)}/thumb.webp" style="width:44px;height:44px;border-radius:6px;object-fit:cover;vertical-align:middle;background:#EDE7DA">`;
   /** 名冊:教室設定的名冊(還沒進來的也列出)+ 線上的學生。 */
   const fullRoster = () => {
@@ -149,6 +151,7 @@ async function live(id) {
     const online = roster.filter(x => x.online).length;
     const s = state;
     const t = s?.table ?? { kind: 'empty' };
+    others = [...works.values()].filter(w => !cabSet().has(w.id));
     app.innerHTML = `
       <header class="row"><button id="back">‹ 我的教室</button><h1>${esc(cfg.title)}</h1>
         <span class="code small">${esc(room.code)}</span><span class="grow"></span><span class="hint">在線 ${online}${(cfg.roster ?? []).length ? ` / ${cfg.roster.length}` : ""} 人</span></header>
@@ -161,8 +164,11 @@ async function live(id) {
         <div class="row">${cfg.aids.map(a => `<button data-aid="${a}" class="${t.kind === 'aid' && t.aid === a ? 'active' : ''}">${AID_NAMES[a] ?? a}</button>`).join('')}
           <button data-empty class="${t.kind === 'empty' ? 'active' : ''}">空桌</button></div>
         ${(cfg.showcase ?? []).length ? `<h3 style="margin-top:10px">展示組</h3><div class="row">${cfg.showcase.map((g, i) => `<button data-show="${i}" class="${t.kind === 'works' && t.works.join() === g.join() ? 'active' : ''}" title="${esc(g.map(w => works.get(w)?.title ?? w).join('、'))}">展示組 ${i + 1} ${g.map(thumb).join('')}</button>`).join('')}</div>` : ''}
-        ${(cfg.cabinet ?? []).length ? `<h3 style="margin-top:10px">從作品櫃選(最多 4 件)</h3><div class="row">${cfg.cabinet.map(w => `<button class="small ${pick.includes(w) ? 'active' : ''}" data-pick="${esc(w)}">${thumb(w)} ${esc(works.get(w)?.title ?? '')}</button>`).join('')}
-          <button class="primary" data-putworks ${pick.length ? '' : 'disabled'}>放上中央桌(${pick.length})</button></div>` : ''}
+        <h3 style="margin-top:10px">選作品放上中央桌(最多 4 件)</h3>
+        ${(cfg.cabinet ?? []).length ? `<p class="hint">作品櫃</p><div class="row">${cfg.cabinet.map(pickBtn).join('')}</div>` : ''}
+        ${others.length ? `<details ${(cfg.cabinet ?? []).length ? '' : 'open'}><summary class="hint">其他已核准作品(${others.length} 件,不必先放進作品櫃)</summary><div class="row" style="margin-top:6px">${others.map(w => pickBtn(w.id)).join('')}</div></details>` : ''}
+        ${works.size ? `<div class="row" style="margin-top:8px"><button class="primary" data-putworks ${pick.length ? '' : 'disabled'}>放上中央桌(${pick.length})</button>
+          ${pick.length ? '<button class="small" data-unpick>取消選取</button>' : ''}</div>` : '<p class="hint">還沒有已核准的作品。學生從 /upload 上傳 → 在「我的教室」上方的「待核准作品」按核准,作品就會出現在這裡。</p>'}
         ${t.kind === 'works' ? `<p class="hint">中央桌:${t.works.map(w => esc(works.get(w)?.title ?? w)).join('、')}</p>` : ''}
         <p class="hint">中央桌的變更在「跟隨 / 暫停」模式時套用到學生。</p></section>
       ${quizPanel(s)}
@@ -186,6 +192,7 @@ async function live(id) {
     app.querySelectorAll('[data-show]').forEach(b => (b.onclick = () => cmd({ table: { kind: 'works', works: cfg.showcase[Number(b.dataset.show)] } })));
     app.querySelectorAll('[data-pick]').forEach(b => (b.onclick = () => { const w = b.dataset.pick; pick = pick.includes(w) ? pick.filter(x => x !== w) : [...pick, w].slice(-4); render(); }));
     app.querySelector('[data-putworks]')?.addEventListener('click', () => { cmd({ table: { kind: 'works', works: pick } }); pick = []; });
+    app.querySelector('[data-unpick]')?.addEventListener('click', () => { pick = []; render(); });
     app.querySelector('[data-empty]').onclick = () => cmd({ table: { kind: 'empty' } });
     app.querySelectorAll('[data-page]').forEach(b => (b.onclick = () => cmd({ boardPage: b.dataset.page || null })));
     app.querySelectorAll('[data-kick]').forEach(b => (b.onclick = () => { if (confirm(`把 ${b.dataset.kick} 號移出教室?`)) ws.send(T.kick(Number(b.dataset.kick))); }));
@@ -205,7 +212,7 @@ async function live(id) {
   /** 測驗控制(規格 9):開始 / 第 n 題 / 公布答案 / 下一題 / 結束;即時人數與各選項人數。 */
   function quizPanel(s) {
     const qs = cfg.quiz ?? [];
-    if (!qs.length) return '<section class="card"><h3>測驗</h3><p class="hint">這間教室還沒有題目(可以用匯入 classroom.json 加入 quiz;題目編輯器在之後的版本)。</p></section>';
+    if (!qs.length) return '<section class="card"><h3>測驗</h3><p class="hint">這間教室還沒有題目。到教室的「編輯 → 測驗」分頁加題目,或匯入 classroom.json。</p></section>';
     const q = s.quiz;
     if (!q?.runId) return `<section class="card"><h3>測驗(${qs.length} 題)</h3><div class="row">
       <button class="primary" data-quiz="start" data-i="0">開始測驗</button>${qs.map((x, i) => `<button class="small" data-quiz="start" data-i="${i}" title="${esc(x.q)}">從第 ${i + 1} 題</button>`).join('')}
@@ -249,7 +256,7 @@ async function pendingSection() {
   const list = r.data.works ?? [];
   box.hidden = !list.length;
   if (!list.length) return;
-  box.innerHTML = `<h3>待核准作品(${list.length})</h3><div class="works">${list.map(w => `
+  box.innerHTML = `<h3>待核准作品(${list.length})</h3><p class="hint">核准後,上課頁的「中央桌 → 選作品放上中央桌」就能直接選它;要常駐展示再到教室的「作品櫃」放進格子。</p><div class="works">${list.map(w => `
     <div class="work" data-id="${esc(w.id)}"><img alt="" src="/files/works/${esc(w.id)}/thumb.webp" data-act="view" title="3D 預覽">
       <b>${esc(w.title)}</b><span class="hint">${author(w)}</span>
       <div class="row"><button class="small primary" data-act="approve">核准</button><button class="small" data-act="reject">退回</button></div></div>`).join('')}</div>`;

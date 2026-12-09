@@ -71,3 +71,11 @@ export async function joinClassroom(code, { fetchImpl = globalThis.fetch } = {})
     works: catalogMap(data.works), onlineSeats: Array.isArray(data.onlineSeats) ? data.onlineSeats : [],
   } };
 }
+
+/** 老師直接放上中央桌、但不在作品櫃 / 展示組的作品:補抓名牌資料(GET /api/join/:code/works?ids=…)。失敗回傳空陣列。 */
+export async function fetchJoinWorks(code, ids, { fetchImpl = globalThis.fetch } = {}) {
+  const c = String(code ?? '').trim().toUpperCase();
+  const list = ids.filter(id => /^wrk_[A-Za-z0-9]{1,32}$/.test(id)).slice(0, 4);
+  if (!list.length || !/^[A-HJ-KM-NP-Z2-9]{6}$/.test(c)) return [];
+  try { const r = await fetchImpl(`/api/join/${c}/works?ids=${list.join(',')}`); if (!r.ok) return []; return [...catalogMap((await r.json()).works).values()]; } catch { return []; }
+}

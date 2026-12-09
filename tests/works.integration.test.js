@@ -64,6 +64,17 @@ describe.skipIf(!serverUp)('作品上傳與核准', () => {
     expect((await A.get('/api/works?status=approved')).data.works.map(w => w.id)).toContain(id);
   });
 
+  it('上課時直接放上桌(不在櫃子):/api/join/:code/works 只回這位老師已核准的作品', async () => {
+    const ok = (await up(stu, { code: a1.code, seat: 9, name: '小安', title: '陀螺' })).data.work.id;
+    const wait = (await up(stu, { code: a1.code, seat: 10, title: '還沒核准' })).data.work.id;
+    await A.post(`/api/works/${ok}/approve`);
+    const r = await client().get(`/api/join/${a2.code}/works?ids=${ok},${wait},wrk_nope`);
+    expect(r.status).toBe(200);
+    expect(r.data.works.map(w => w.id)).toEqual([ok]);
+    expect(r.data.works[0]).toMatchObject({ title: '陀螺', seat: 9, author_name: '小安', class_title: a1.title });
+    expect((await client().get(`/api/join/${b1.code}/works?ids=${ok}`)).data.works).toEqual([]);   // 別的老師的教室拿不到
+  });
+
   it('下架 / 退回:自動從這位老師所有教室的櫃子拿掉(版本 + 1),檔案不再公開;退回附原因', async () => {
     const id = (await up(stu, { code: a1.code, seat: 7, title: '風車' })).data.work.id;
     await A.post(`/api/works/${id}/approve`);

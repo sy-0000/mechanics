@@ -1,7 +1,7 @@
 // 3D 啟動:建立教室(唯一的 renderer / scene / 燈光),再接上教具整合層與老師同步。
 import * as THREE from 'three';
 import { loadScene } from './scenes/registry.js';
-import { loadClassroomConfig, joinClassroom, initialAid } from './app/classroomConfig.js';
+import { loadClassroomConfig, joinClassroom, fetchJoinWorks, initialAid } from './app/classroomConfig.js';
 import { pageFor } from './app/boardPages.js';
 import { setupVRButton } from './vrButton.js';
 import { createApp } from './app/app.js';
@@ -32,7 +32,7 @@ export async function boot({ name = '', code = '', seat = null, takeover = false
   const classroom = await sceneMod.createScene({ renderer, scene, camera, options: { quality, debug } });
 
   let sync = null;
-  const app = createApp({ renderer, scene, camera, classroom, config, assetBase, worksBase, works, onAnswer: (qid, choice) => sync?.sendAnswer(qid, choice), onProgress: () => sync?.sendProgress(app.state.currentId, app.state.stage ?? 0, app.badges()) });
+  const app = createApp({ renderer, scene, camera, classroom, config, assetBase, worksBase, works, fetchWorks: ids => (code ? fetchJoinWorks(code, ids) : Promise.resolve([])), onAnswer: (qid, choice) => sync?.sendAnswer(qid, choice), onProgress: () => sync?.sendProgress(app.state.currentId, app.state.stage ?? 0, app.badges()) });
   if (code) {
     let refreshing = null, lastState = null;
     // 老師存檔 → configVersion 變大 → 重新抓設定、就地套用(不重新載入,VR 不會被踢出),再套一次目前的上課狀態

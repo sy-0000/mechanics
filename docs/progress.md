@@ -20,6 +20,13 @@
 
 **第三版 P0–P10 全部完成。** 下一步:等使用者驗收;部署前要做的事見「部署前」;規格標為第二階段的項目(老師 VR 控場等)還沒做。
 
+### 使用回饋修正(第三版之後)
+
+- [x] 上課控場「選作品放上中央桌」:除了作品櫃,也列出「其他已核准作品」(含預設作品),剛核准的作品不用先放進作品櫃就能上桌。學生端遇到不認得的作品 id 時用新的 `GET /api/join/:code/works?ids=…` 補抓名牌資料(只回這位老師已核准的作品與預設作品,最多 4 件)。
+- [x] 驗證:`npm run test:integration` 51 項(新增 1 項:只回已核准、別的老師拿不到);`scripts/e2e-table-direct.mjs` 5 項全過(截圖 `live-direct-pick.png`、`live-direct-student.jpg`)。
+- [x] 上傳測試檔 `test-uploads/`(`scripts/make-test-uploads.mjs`):GLB × 2、STL(公釐)、OBJ、超過面數的 GLB;經 `processWork` 實測 4 件通過、1 件被擋。
+- [x] 文件:`docs/使用說明.md`(入口、老師頁結構、教具清單、檔案類型、classroom.json)、`docs/AI提示詞.md`。
+
 ### 部署前
 
 - [ ] `wrangler d1 create` / `wrangler r2 bucket create`,把 id 填進 `wrangler.toml`;`wrangler d1 migrations apply DB --remote`。

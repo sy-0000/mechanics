@@ -25,7 +25,7 @@ export const AIDS = {
   crusher: { name: '壓罐機(彩蛋)', icon: '壓', load: () => import('../aids/crusher.js') },
 };
 
-export function createApp({ renderer, scene, camera, classroom, onProgress, onAnswer, config: config0 = DEFAULT_CLASSROOM, assetBase: assetBase0 = '/files/boards/', worksBase = '/files/works/', works = new Map() }) {
+export function createApp({ renderer, scene, camera, classroom, onProgress, onAnswer, config: config0 = DEFAULT_CLASSROOM, assetBase: assetBase0 = '/files/boards/', worksBase = '/files/works/', works = new Map(), fetchWorks = async () => [] }) {
   // 教室設定可以在上課中更新(老師存檔 → configVersion + 1 → setConfig);works 是同一個 Map,內容就地更新
   let config = config0, assetBase = assetBase0;
   const kit = getKit();
@@ -328,7 +328,14 @@ export function createApp({ renderer, scene, camera, classroom, onProgress, onAn
     if (G.mode !== 'free' && s.table && s.table.kind !== 'quiz') {
       // 規格 13.1 的中央桌狀態(P5 起由伺服器送)
       const t = s.table;
-      if (t.kind === 'works') { const l = (t.works ?? []).slice(0, 4); if (l.join() !== G.workIds.join()) showWorks(l); }
+      if (t.kind !== 'works') G.wantWorks = null;
+      if (t.kind === 'works') {
+        const l = (t.works ?? []).slice(0, 4), key = l.join(), missing = l.filter(id => !works.has(id));
+        G.wantWorks = key;
+        if (!missing.length) { if (key !== G.workIds.join()) showWorks(l); }
+        // 老師從作品庫直接放上桌(不在作品櫃 / 展示組):先補抓名牌資料
+        else fetchWorks(missing).then(list => { for (const w of list) works.set(w.id, w); if (G.wantWorks === key) showWorks(l); });
+      }
       else if (t.kind === 'aid' && t.aid && t.aid !== G.currentId) select(t.aid, { stage: t.stage });
       else if (t.kind === 'empty' && (G.current || G.workIds.length)) { if (G.current) { unload(); classroom.board.clearZones(['center', 'right']); G.pageId = null; } showWorks([]); }
       if (t.kind === 'aid' && t.aid === G.currentId && t.stage !== undefined && t.stage !== G.stage) setStage(t.stage);
