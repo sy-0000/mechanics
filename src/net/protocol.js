@@ -8,10 +8,12 @@ export const MAX_SEAT = 60;
 export const RATE_LIMIT_PER_SEC = 10;
 export const HEARTBEAT_MS = 15000;
 
-/** 六個教具(依上課順序)與彩蛋。 */
-export const LEVELS = ['wiper', 'engine', 'gears', 'bike', 'clock', 'driver'];
+/** 五個示範教具(依上課順序)。 */
+export const LEVELS = ['wiper', 'crusher', 'clock', 'bike', 'driver'];   // 示範一到五(選單順序)
+/** 已停用的教具(舊的教室設定、徽章可能還有):讀取時略過。 */
+export const RETIRED_AIDS = ['engine', 'gears'];
 export const BONUS_LEVEL = 'crusher';
-export const ALL_AIDS = [...LEVELS, BONUS_LEVEL];
+export const ALL_AIDS = [...LEVELS];
 
 export const MODES = ['free', 'follow', 'pause'];
 /** 站位(規格 v3 第 4.1 節)。舊名 bench = seat。 */

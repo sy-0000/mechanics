@@ -1,6 +1,6 @@
 // 教室設定的來源。P1:預設教室,或開發用 ?config=/路徑.json(同源靜態檔,驗證不過就退回預設)。
 // P6 起改成用教室代碼抓 /api/join/:code。
-import { validateClassroom } from '../net/classroomSchema.js';
+import { validateClassroom, migrateClassroom } from '../net/classroomSchema.js';
 import { SCENE_IDS } from '../scenes/registry.js';
 import DEFAULT_CLASSROOM from '../scenes/workshop/default-classroom.json';
 
@@ -32,7 +32,7 @@ export async function loadClassroomConfig({ path, fetchImpl = globalThis.fetch }
   try {
     const res = await fetchImpl(path);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const cfg = await res.json();
+    const cfg = migrateClassroom(await res.json());
     const v = validateClassroom(cfg, { scenes: SCENE_IDS });
     if (!v.ok) return fallback(v.errors);
     const worksBase = worksBaseFor(path);
@@ -63,6 +63,7 @@ export async function joinClassroom(code, { fetchImpl = globalThis.fetch } = {})
   let res, data;
   try { res = await fetchImpl(`/api/join/${c}`); data = await res.json(); } catch { return { ok: false, status: 0, message: '連不上伺服器,請檢查網路' }; }
   if (!res.ok) return { ok: false, status: res.status, message: data?.message ?? (res.status === 404 ? '找不到這個教室代碼' : '暫時無法進入教室') };
+  data.config = migrateClassroom(data.config);
   const v = validateClassroom(data.config, { scenes: SCENE_IDS });
   if (!v.ok) return { ok: false, status: 422, message: '教室設定有問題,請告訴老師', errors: v.errors };
   return { ok: true, status: 200, joined: {

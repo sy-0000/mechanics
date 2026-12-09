@@ -79,7 +79,7 @@ describe('協定:上課狀態(規格 13.1)', () => {
     for (const k of ['advanced', 'level', 'view', 'scroll']) expect(s).not.toHaveProperty(k);
   });
   it('teacher.cmd 可編碼完整指令', () => {
-    const { ok, msg } = decode(teacher.cmd({ mode: 'follow', viewpoint: 'board', table: { kind: 'aid', aid: 'gears', stage: 1 }, boardPage: 'p2', volume: 0.5, muted: false }));
+    const { ok, msg } = decode(teacher.cmd({ mode: 'follow', viewpoint: 'board', table: { kind: 'aid', aid: 'clock', stage: 1 }, boardPage: 'p2', volume: 0.5, muted: false }));
     expect(ok).toBe(true);
     expect(byteLength(JSON.stringify(msg))).toBeLessThan(512);
   });

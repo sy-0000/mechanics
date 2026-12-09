@@ -3,6 +3,7 @@
 // 另外附上櫃子 / 展示組作品的資料(預設作品不給作者)、檔案位置,以及目前在線的座號(選座號時提示「要接手嗎?」)。
 import { json, fail, clientIp } from '../lib/http.js';
 import { checkRate, hitRate } from '../lib/rate.js';
+import { migrateClassroom } from '../../src/net/classroomSchema.js';
 
 const CODE_RE = /^[A-HJ-KM-NP-Z2-9]{6}$/;
 export const JOIN_FAILS_PER_MIN = 20;
@@ -12,7 +13,7 @@ export async function join(req, env, rawCode) {
   await checkRate(env.DB, `join:${ip}`, JOIN_FAILS_PER_MIN);            // 擋猜代碼:每 IP 每分鐘最多 20 次找不到
   const room = CODE_RE.test(code) ? await env.DB.prepare('SELECT id, teacher_id, code, title, config, config_version FROM classrooms WHERE code = ?').bind(code).first() : null;
   if (!room) { await hitRate(env.DB, `join:${ip}`); fail(404, 'not_found', '找不到這個教室代碼'); }
-  const c = JSON.parse(room.config);
+  const c = migrateClassroom(JSON.parse(room.config));
   const config = { schema: c.schema, scene: c.scene, title: c.title, aids: c.aids, boardPages: c.boardPages, cabinet: c.cabinet ?? [], showcase: c.showcase ?? [], roster: c.roster ?? [] };
   const ids = [...new Set([...config.cabinet, ...config.showcase.flat()])];
   const works = await worksFor(env, room, ids);

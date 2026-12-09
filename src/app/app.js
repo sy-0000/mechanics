@@ -17,12 +17,10 @@ import { createQuizTable, LETTERS } from '../quiz/board3d.js';
 
 export const AIDS = {
   wiper: { name: '雨刷', icon: '刷', load: () => import('../aids/wiper.js') },
-  engine: { name: '引擎', icon: '引', load: () => import('../aids/engine.js') },
-  gears: { name: '齒輪', icon: '齒', load: () => import('../aids/gears.js') },
-  bike: { name: '腳踏車', icon: '車', load: () => import('../aids/bike.js') },
+  crusher: { name: '壓罐器', icon: '壓', load: () => import('../aids/crusher.js') },
   clock: { name: '時鐘', icon: '鐘', load: () => import('../aids/clock.js') },
+  bike: { name: '腳踏車', icon: '車', load: () => import('../aids/bike.js') },
   driver: { name: '電動起子', icon: '起', load: () => import('../aids/driver.js') },
-  crusher: { name: '壓罐機(彩蛋)', icon: '壓', load: () => import('../aids/crusher.js') },
 };
 
 export function createApp({ renderer, scene, camera, classroom, onProgress, onAnswer, config: config0 = DEFAULT_CLASSROOM, assetBase: assetBase0 = '/files/boards/', worksBase = '/files/works/', works = new Map(), fetchWorks = async () => [] }) {

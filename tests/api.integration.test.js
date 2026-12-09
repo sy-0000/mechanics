@@ -104,11 +104,11 @@ describe.skipIf(!serverUp)('教室 CRUD', () => {
     const c = (await A.post('/api/classrooms', {})).data.classroom;
     const bad = await A.put(`/api/classrooms/${c.id}`, { config: { ...c.config, aids: ['rocket'] } });
     expect(bad.status).toBe(400); expect(bad.data.errors.map(e => e.path)).toContain('aids[0]');
-    const cfg = { ...c.config, title: '四連桿與雨刷', aids: ['wiper', 'engine'] };
+    const cfg = { ...c.config, title: '四連桿與雨刷', aids: ['wiper', 'clock'] };
     const ok = await A.put(`/api/classrooms/${c.id}`, { config: cfg, version: 1 });
     expect(ok.status).toBe(200); expect(ok.data.classroom.configVersion).toBe(2); expect(ok.data.classroom.title).toBe('四連桿與雨刷');
     expect((await A.put(`/api/classrooms/${c.id}`, { config: cfg, version: 1 })).status).toBe(409);
-    expect((await A.get(`/api/classrooms/${c.id}`)).data.classroom.config.aids).toEqual(['wiper', 'engine']);
+    expect((await A.get(`/api/classrooms/${c.id}`)).data.classroom.config.aids).toEqual(['wiper', 'clock']);
   });
   it('櫃子只能放已核准的作品', async () => {
     const c = (await A.post('/api/classrooms', {})).data.classroom;

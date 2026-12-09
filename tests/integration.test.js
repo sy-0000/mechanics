@@ -64,21 +64,6 @@ describe('任務門檻(thresholds.js)', () => {
     expect(run('wiper', 'double-rocker', { d: 14, a: 12, b: 5, c: 11 })).toBe(true);
     expect(run('wiper', 'double-rocker', { d: 20, a: 12, b: 8, c: 9 })).toBe(false);
   });
-  it('引擎:連續 10 圈;死點 ±5° 停 1 秒;行程 ±0.5 cm', () => {
-    expect(run('engine', 'start-engine', { runRevs: 10, theta: 100, omega: 3 })).toBe(true);
-    expect(run('engine', 'start-engine', { runRevs: 9.9, theta: 100, omega: 3 })).toBe(false);
-    expect(run('engine', 'dead-center', { theta: 184, omega: 0, runRevs: 0 }, 0.1, 11)).toBe(true);
-    expect(run('engine', 'dead-center', { theta: 186, omega: 0, runRevs: 0 }, 0.1, 30)).toBe(false);
-    expect(run('engine', 'dead-center', { theta: 2, omega: 0, runRevs: 0 }, 0.1, 9)).toBe(false);
-    expect(run('engine', 'measure-stroke', { caliperSet: true, caliper: 10.4, stroke: 10 })).toBe(true);
-    expect(run('engine', 'measure-stroke', { caliperSet: true, caliper: 10.6, stroke: 10 })).toBe(false);
-  });
-  it('齒輪:減速比 ≥ 3 才拉到頂;風扇最快是 40 帶 10;一圈變兩圈', () => {
-    expect(run('gears', 'lift', { zA: 10, zB: 30, load: 'weight', lift: 1 })).toBe(true);
-    expect(run('gears', 'lift', { zA: 15, zB: 40, load: 'weight', lift: 1 })).toBe(false);
-    expect(run('gears', 'fan', { zA: 40, zB: 10, load: 'fan', motorOn: true })).toBe(true);
-    expect(run('gears', 'one-two', { zA: 30, zB: 15, turnsA: 1 })).toBe(true);
-  });
   it('腳踏車:爬坡只有 34 / 28 符合;平路最遠是 50 / 14', () => {
     const ok = [];
     for (const f of T.bike.front) for (const r of T.bike.rear) if (gearRatio(f, r) <= T.bike.climbMaxRatio) ok.push([f, r]);

@@ -37,7 +37,12 @@ describe('教室設定載入', () => {
     expect(validateClassroom(sample).errors).toEqual([]);
     const r = await loadClassroomConfig({ path: '/samples/classroom-sample.json', fetchImpl: fakeFetch(sample) });
     expect(r.source).toBe('/samples/classroom-sample.json');
-    expect(r.config.aids).toEqual(['gears', 'clock', 'wiper']);
+    expect(r.config.aids).toEqual(['crusher', 'clock', 'wiper']);
+  });
+  it('舊設定裡已停用的教具(引擎、齒輪)自動略過', async () => {
+    const r = await loadClassroomConfig({ path: '/old.json', fetchImpl: fakeFetch({ ...sample, aids: ['engine', 'gears', 'wiper'] }) });
+    expect(r.errors).toEqual([]);
+    expect(r.config.aids).toEqual(['wiper']);
   });
   it('驗證失敗、讀取失敗 → 退回預設並回報錯誤', async () => {
     const bad = await loadClassroomConfig({ path: '/x.json', fetchImpl: fakeFetch({ ...sample, scene: 'moon' }) });
@@ -57,9 +62,9 @@ describe('教室設定載入', () => {
   });
   it('一開始的教具', () => {
     expect(initialAid(DEFAULT_CLASSROOM)).toBe('wiper');
-    expect(initialAid(sample)).toBe('gears');
+    expect(initialAid(sample)).toBe('crusher');
     expect(initialAid(sample, 'clock')).toBe('clock');
-    expect(initialAid(sample, 'engine')).toBe('gears');   // 不在清單 → 第一個
+    expect(initialAid(sample, 'engine')).toBe('crusher');   // 不在清單(已停用)→ 第一個
     expect(initialAid(sample, 'none')).toBeNull();
     expect(initialAid({ ...sample, aids: [] })).toBeNull();
   });

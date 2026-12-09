@@ -4,13 +4,13 @@
 import { api, esc, downloadJson } from './common.js';
 import { preview, author } from './worksUi.js';
 import { createBoardPreview, previewProblems } from './boardPreview.js';
-import { validateClassroom, LIMITS, visibleLength } from '../net/classroomSchema.js';
+import { validateClassroom, migrateClassroom, LIMITS, visibleLength } from '../net/classroomSchema.js';
 import { ALL_AIDS } from '../net/protocol.js';
 import { assetUrl } from '../app/boardPages.js';
 import { processBoardImage, checkFile } from '../app/boardImage.js';
 import { parseRoster, toSlots, fromSlots, placeInSlots, removeFromSlots, nextId, newPage, newQuestion, textToLines, move, errorsByTab, CABINET_SLOTS, SHOWCASE_SLOTS, MAX_SHOWCASES } from './editorModel.js';
 
-const AID_NAMES = { wiper: '雨刷', engine: '引擎', gears: '齒輪', bike: '腳踏車', clock: '時鐘', driver: '電動起子', crusher: '壓罐機(彩蛋)' };
+const AID_NAMES = { wiper: '雨刷', crusher: '壓罐器', clock: '時鐘', bike: '腳踏車', driver: '電動起子' };
 const TABS = [['basic', '基本與教具'], ['board', '黑板'], ['cabinet', '作品櫃'], ['quiz', '測驗'], ['roster', '名冊'], ['io', '匯入 / 匯出']];
 const ZONE_NAMES = { left: '左塊', center: '中區', right: '右區' };
 const LETTERS = ['A', 'B', 'C', 'D'];
@@ -348,7 +348,7 @@ export async function editClassroom(app, id, { onBack, tab = 'basic' } = {}) {
     el.querySelector('#exp').onclick = () => downloadJson(draft, `classroom-${room.code}.json`);
     el.querySelector('#imp').onchange = async e => {
       const f = e.target.files[0]; if (!f) return;
-      let cfg; try { cfg = JSON.parse(await f.text()); } catch { el.querySelector('#ioerr').textContent = '不是有效的 JSON 檔'; return; }
+      let cfg; try { cfg = migrateClassroom(JSON.parse(await f.text())); } catch { el.querySelector('#ioerr').textContent = '不是有效的 JSON 檔'; return; }
       const v = validateClassroom(cfg);
       if (!v.ok && !confirm(`這個檔案有 ${v.errors.length} 個問題(例如「${friendly(v.errors[0].path)}:${v.errors[0].msg}」)。還是要匯入、再手動修正嗎?`)) return;
       draft = cfg; slots = null;

@@ -24,42 +24,10 @@ export const MISSIONS = {
       check: s => classify(s.d, s.a, s.b, s.c).type === 'double-rocker',
     },
   ],
-  engine: [
-    {
-      id: 'start-engine', name: '發動引擎', badge: { name: '引擎點火', desc: '知道要在上死點剛過時點火', icon: '引' },
-      check: s => s.runRevs >= T.engine.runRevs,
-    },
-    {
-      id: 'dead-center', name: '找到死點', badge: { name: '死點獵人', desc: '找到推不動的位置', icon: '死' },
-      check: (s, mem, dt) => {
-        const near = angDist(s.theta, 0) <= T.engine.deadTol || angDist(s.theta, 180) <= T.engine.deadTol;
-        mem.hold = near && Math.abs(s.omega) < T.engine.stillOmega ? (mem.hold ?? 0) + dt : 0;
-        return mem.hold >= T.engine.deadHold;
-      },
-    },
-    {
-      id: 'measure-stroke', name: '量行程(選做)', optional: true, badge: { name: '量測員', desc: '知道行程是曲柄長的兩倍', icon: '量' },
-      check: s => s.caliperSet && Math.abs(s.caliper - s.stroke) <= T.engine.strokeTol,
-    },
-  ],
   crusher: [
     {
       id: 'crush-three', name: '壓罐高手', badge: { name: '壓罐高手', desc: '知道連桿越直力越大', icon: '壓' },
       check: s => s.crushed >= T.crusher.cans,
-    },
-  ],
-  gears: [
-    {
-      id: 'lift', name: '拉到頂', badge: { name: '大力士', desc: '知道減速可以增加力矩', icon: '力' },
-      check: s => s.load === 'weight' && s.lift >= 0.999 && s.zB / s.zA >= T.gears.liftRatio,
-    },
-    {
-      id: 'fan', name: '風扇最快', badge: { name: '速度與力氣', desc: '知道兩者要取捨', icon: '衡' },
-      check: s => s.load === 'fan' && s.motorOn && s.zA === T.gears.fanBest[0] && s.zB === T.gears.fanBest[1],
-    },
-    {
-      id: 'one-two', name: '一圈變兩圈', badge: { name: '齒數比', desc: '會用齒數算出轉幾圈', icon: '比' },
-      check: s => s.zA / s.zB === T.gears.oneTwo && s.turnsA >= T.gears.turnsForOneTwo,
     },
   ],
   bike: [

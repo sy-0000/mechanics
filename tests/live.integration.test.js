@@ -35,9 +35,9 @@ describe.skipIf(!serverUp)('ClassroomLive', () => {
     expect(r.roster.map(x => [x.seat, x.name, x.online])).toEqual([[1, '小明', true], [2, '小華', true]]);
   });
   it('兩間教室同時上課互不干擾', async () => {
-    tA.send(enc('cmd', { mode: 'follow', table: { kind: 'aid', aid: 'gears', stage: 1 }, viewpoint: 'board' }));
+    tA.send(enc('cmd', { mode: 'follow', table: { kind: 'aid', aid: 'clock', stage: 1 }, viewpoint: 'board' }));
     const [s1, s2] = await Promise.all([a1, a2].map(s => s.next(m => isState(m) && m.mode === 'follow')));
-    expect(s1.table).toEqual({ kind: 'aid', aid: 'gears', works: [], stage: 1 });
+    expect(s1.table).toEqual({ kind: 'aid', aid: 'clock', works: [], stage: 1 });
     expect(s2.viewpoint).toBe('board');
     expect(await b1.silent(isState)).toBe(true);           // B 教室沒收到
     tB.send(enc('cmd', { mode: 'pause' }));

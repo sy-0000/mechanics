@@ -1,7 +1,7 @@
 // 教室 CRUD(規格 v3 第 5、12 節)。老師只能看到、改到自己的教室;別人的教室一律回 404(不洩漏是否存在)。
 // 作品屬於上傳時的教室:櫃子 / 展示組只能放「同一位老師的教室裡已核准的作品」或「預設作品」。
 import DEFAULT_CLASSROOM from '../../src/scenes/workshop/default-classroom.json';
-import { validateClassroom } from '../../src/net/classroomSchema.js';
+import { validateClassroom, migrateClassroom } from '../../src/net/classroomSchema.js';
 import { randomCode, newId } from '../lib/crypto.js';
 import { json, fail, readJson } from '../lib/http.js';
 import { requireTeacher } from './auth.js';
@@ -55,7 +55,7 @@ export async function list(req, env) {
 export async function create(req, env) {
   const t = await requireTeacher(req, env);
   const b = await readJson(req);
-  const cfg = b.config ?? structuredClone(DEFAULT_CLASSROOM);
+  const cfg = migrateClassroom(b.config ?? structuredClone(DEFAULT_CLASSROOM));
   await checkConfig(env, cfg, t.id);
   const { n } = await env.DB.prepare('SELECT COUNT(*) AS n FROM classrooms WHERE teacher_id = ?').bind(t.id).first();
   if (n >= MAX_CLASSROOMS) fail(409, 'too_many_classrooms', `每位老師最多 ${MAX_CLASSROOMS} 間教室`);
@@ -68,7 +68,7 @@ export async function create(req, env) {
 export async function get(req, env, id) {
   const t = await requireTeacher(req, env);
   const r = await own(env, t, id);
-  return json({ classroom: { ...summary(r), config: JSON.parse(r.config) } });
+  return json({ classroom: { ...summary(r), config: migrateClassroom(JSON.parse(r.config)) } });
 }
 
 /** 儲存:{ config, version? }。帶 version 時必須等於目前版本(兩個分頁同時編輯不會互相覆蓋)。 */
@@ -76,6 +76,7 @@ export async function update(req, env, id, ctx) {
   const t = await requireTeacher(req, env);
   const r = await own(env, t, id);
   const b = await readJson(req);
+  b.config = migrateClassroom(b.config);
   if (b.version !== undefined && b.version !== r.config_version) fail(409, 'version_conflict', '這間教室已經在別的地方被修改,請重新載入', { version: r.config_version });
   await checkConfig(env, b.config, t.id);
   const now = Date.now(), version = r.config_version + 1;

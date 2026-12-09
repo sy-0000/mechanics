@@ -6,9 +6,7 @@ import { api, esc, downloadJson, STYLE } from './common.js';
 import { preview, author } from './worksUi.js';
 import { editClassroom, EDITOR_STYLE } from './editor.js';
 
-const AID_NAMES = { wiper: '雨刷', engine: '引擎', gears: '齒輪', bike: '腳踏車', clock: '時鐘', driver: '電動起子', crusher: '壓罐機(彩蛋)' };
-// 各教具的預設步驟(和 src/aids/*.js 的 defaultStage 一致):雨刷 1 = 機構(曲柄能轉)、齒輪 3 = 取捨(能換齒輪、吊重物)。送 0 會把雨刷鎖死、齒輪不能換。
-const AID_DEFAULT_STAGE = { wiper: 1, gears: 3 };
+const AID_NAMES = { wiper: '雨刷', crusher: '壓罐器', clock: '時鐘', bike: '腳踏車', driver: '電動起子' };
 const MODE_NAMES = { free: '自由探索', follow: '全班跟隨', pause: '暫停(請看老師)' };
 const BADGE = Object.fromEntries(BADGES.map(b => [b.id, b]));
 const VIEW_NAMES = { seat: '回到座位', board: '到黑板前', gallery: '到作品櫃前' };
@@ -86,7 +84,7 @@ async function home(msg = '') {
           <button data-act="code">換代碼</button>
           <button class="danger" data-act="delete">刪除</button>
         </div>
-      </div>`).join('') || '<p class="hint">還沒有教室。按「建立教室」會複製一份預設教室(七個教具、每個教具一頁黑板)。</p>'}
+      </div>`).join('') || '<p class="hint">還沒有教室。按「建立教室」會複製一份預設教室(五個示範教具、每個教具一頁黑板)。</p>'}
     </div>`;
   const err = m => (app.querySelector('#err').textContent = m);
   app.querySelector('#logout').onclick = async () => { await api('POST', '/api/auth/logout'); me = null; loginView(); };
@@ -183,14 +181,14 @@ async function live(id) {
       <section class="card"><h3>名冊</h3>
         <table><thead><tr><th>座號</th><th>名字</th><th>狀態</th><th>教具</th><th>徽章</th><th></th></tr></thead><tbody>
         ${fullRoster().map(x => `<tr><td>${x.seat ?? '—'}</td><td>${esc(x.name)}</td><td><span class="dot ${x.online ? 'on' : 'off'}"></span>${x.online ? '上線' : x.absent ? '還沒進來' : '離線'}</td>
-          <td>${AID_NAMES[x.aid] ?? ''}</td><td>${x.badges.map(b => `<span class="coin" title="${esc(BADGE[b]?.name ?? b)}">${esc(BADGE[b]?.icon ?? '★')}</span>`).join('')}</td>
+          <td>${AID_NAMES[x.aid] ?? ''}</td><td>${x.badges.filter(b => BADGE[b]).map(b => `<span class="coin" title="${esc(BADGE[b]?.name ?? b)}">${esc(BADGE[b]?.icon ?? '★')}</span>`).join('')}</td>
           <td>${x.seat && !x.absent ? `<button class="small" data-kick="${x.seat}">移出</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="6" class="hint">還沒有學生進來。學生在起始頁輸入教室代碼 ' + esc(room.code) + '。</td></tr>'}
         </tbody></table></section>`}`;
     app.querySelector('#back').onclick = () => { closedByUs = true; clearInterval(ping); ws?.close(); home(); };
     if (!s) return;
     app.querySelectorAll('[data-mode]').forEach(b => (b.onclick = () => cmd({ mode: b.dataset.mode })));
     app.querySelectorAll('[data-view]').forEach(b => (b.onclick = () => cmd({ viewpoint: b.dataset.view })));
-    app.querySelectorAll('[data-aid]').forEach(b => (b.onclick = () => cmd({ table: { kind: 'aid', aid: b.dataset.aid, stage: AID_DEFAULT_STAGE[b.dataset.aid] ?? 0 } })));
+    app.querySelectorAll('[data-aid]').forEach(b => (b.onclick = () => cmd({ table: { kind: 'aid', aid: b.dataset.aid, stage: 0 } })));
     app.querySelectorAll('[data-show]').forEach(b => (b.onclick = () => cmd({ table: { kind: 'works', works: cfg.showcase[Number(b.dataset.show)] } })));
     app.querySelectorAll('[data-pick]').forEach(b => (b.onclick = () => { const w = b.dataset.pick; pick = pick.includes(w) ? pick.filter(x => x !== w) : [...pick, w].slice(-4); render(); }));
     app.querySelector('[data-putworks]')?.addEventListener('click', () => { cmd({ table: { kind: 'works', works: pick } }); pick = []; });

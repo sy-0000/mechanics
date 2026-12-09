@@ -3,7 +3,7 @@
 // validateClassroom(cfg, { scenes }) → { ok: true, errors: [] } 或 { ok: false, errors: [{ path, msg }] }
 // 規格沒寫到的限制(標題長度、題目長度、id 格式、檔案大小……)見 docs/decisions.md「教室設定驗證」。
 // cabinet、showcase、quiz、roster 可以省略(視同空陣列)。
-import { ALL_AIDS, sanitizeName } from './protocol.js';
+import { ALL_AIDS, RETIRED_AIDS, sanitizeName } from './protocol.js';
 
 export const SCHEMA_VERSION = 3;
 /** 場景 id。P1 起與 src/scenes/registry.js 對照(registry 的測試檢查兩邊一致)。 */
@@ -54,6 +54,16 @@ function bracesBalanced(text) {
 
 const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const len = s => [...s].length;
+
+/**
+ * 舊設定升級:拿掉已停用的教具(引擎、齒輪)。資料庫裡的舊教室、老師手上的舊 classroom.json 都要能打開。
+ * 回傳新物件,不改原本的;不是物件時原樣回傳(交給 validateClassroom 報錯)。
+ */
+export function migrateClassroom(cfg) {
+  if (!cfg || typeof cfg !== 'object' || !Array.isArray(cfg.aids)) return cfg;
+  if (!cfg.aids.some(a => RETIRED_AIDS.includes(a))) return cfg;
+  return { ...cfg, aids: cfg.aids.filter(a => !RETIRED_AIDS.includes(a)) };
+}
 
 export function validateClassroom(cfg, { scenes = KNOWN_SCENES } = {}) {
   const errors = [];
