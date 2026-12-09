@@ -25,9 +25,8 @@ export const THRESHOLDS = Object.freeze({
     pedalRevs: 1,               // 踏滿一圈才算
   },
   clock: {
-    pairs: [[30, 30], [20, 40], [15, 45], [12, 48], [10, 50]],
-    total: 12,                  // 分針 12 圈 = 時針 1 圈
-    hourTurns: 1,
+    motorRpm: 12,               // 中央驅動齒輪(馬達)轉速
+    hourTurns: 1,               // 「鐘錶匠」:時針齒輪轉滿一圈
   },
   driver: {
     motorRpm: 1200, stages: [[10, 50], [12, 48]],

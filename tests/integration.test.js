@@ -4,7 +4,6 @@ import { classify, searchWiperDefault, rockerLimits, minTransmissionAngle, DEG, 
 import { THRESHOLDS as T } from '../src/teach/thresholds.js';
 import { MISSIONS, BADGES, createMissionTracker } from '../src/teach/missions.js';
 import { gearRatio } from '../src/kinematics/bicycle.js';
-import { centerDistance } from '../src/kinematics/gears.js';
 
 describe('四連桿分類(整合提示詞 3.1)', () => {
   it('五種分類都正確', () => {
@@ -66,12 +65,6 @@ describe('任務門檻(thresholds.js)', () => {
     expect(ok).toEqual([[34, 28]]);
     expect(run('bike', 'sprint', { front: 50, rear: 14, slope: 'flat', pedalRevs: 1 })).toBe(true);
     expect(run('bike', 'climb', { front: 34, rear: 21, slope: 'climb', pedalRevs: 1 })).toBe(false);
-  });
-  it('時鐘:只有 3 × 4 或 4 × 3 是 12;五組齒數和都是 60(中心距相等)', () => {
-    const answers = [];
-    for (const p1 of T.clock.pairs) for (const p2 of T.clock.pairs) if ((p1[1] / p1[0]) * (p2[1] / p2[0]) === 12) answers.push([p1, p2]);
-    expect(answers).toEqual([[[15, 45], [12, 48]], [[12, 48], [15, 45]]]);
-    for (const p of T.clock.pairs) expect(centerDistance(2.5, ...p)).toBeCloseTo(75, 9);
   });
   it('每個任務都有徽章(名稱寫學會了什麼)', () => {
     expect(BADGES.length).toBe(Object.values(MISSIONS).flat().length);

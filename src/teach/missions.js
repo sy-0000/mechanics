@@ -32,8 +32,8 @@ export const MISSIONS = {
   ],
   clock: [
     {
-      id: 'clockmaker', name: '鐘錶匠', badge: { name: '鐘錶匠', desc: '會用兩級齒輪做出 12 倍減速', icon: '鐘' },
-      check: s => !!s.pair1 && !!s.pair2 && Math.abs(s.total - T.clock.total) < 1e-9 && s.hourTurns >= T.clock.hourTurns,
+      id: 'clockmaker', name: '時針齒輪轉一圈', badge: { name: '鐘錶匠', desc: '知道大齒輪轉得慢、小齒輪轉得快', icon: '鐘' },
+      check: s => s.hourTurns >= T.clock.hourTurns,
     },
   ],
   driver: [
