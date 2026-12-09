@@ -29,6 +29,8 @@
 - [x] `docs/教具操作指南.md`:七個教具的操作與任務完成方法。
 - [x] 文件:`docs/使用說明.md`(入口、老師頁結構、教具清單、檔案類型、classroom.json)、`docs/AI提示詞.md`。
 
+下一批修改清單:`docs/待辦.md`(老師頁、教具改版)。
+
 ### 部署前
 
 - [ ] `wrangler d1 create` / `wrangler r2 bucket create`,把 id 填進 `wrangler.toml`;`wrangler d1 migrations apply DB --remote`。
