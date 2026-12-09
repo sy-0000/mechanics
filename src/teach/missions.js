@@ -16,8 +16,8 @@ export const MISSIONS = {
   ],
   crusher: [
     {
-      id: 'crush-three', name: '壓罐高手', badge: { name: '壓罐高手', desc: '知道連桿越直力越大', icon: '壓' },
-      check: s => s.crushed >= T.crusher.cans,
+      id: 'crush-12', name: '30 秒壓扁 12 個', badge: { name: '壓罐高手', desc: '知道連桿越直力越大,30 秒壓扁 12 個', icon: '壓' },
+      check: s => s.best >= T.crusher.gameGoal,
     },
   ],
   bike: [

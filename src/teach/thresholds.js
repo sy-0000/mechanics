@@ -14,7 +14,8 @@ export const THRESHOLDS = Object.freeze({
   crusher: {
     crushBeta: 6,               // 連桿角 β ≤ 6° 才壓得扁
     lever: 2.5,                 // 握把槓桿比(握把長 ÷ 連桿長)
-    cans: 3,                    // 「壓罐高手」:壓扁三個
+    gameSeconds: 30,            // 計時挑戰秒數
+    gameGoal: 12,               // 「壓罐高手」:30 秒內壓扁 12 個
     beta0: 38, betaLock: -3,    // 握把全開 / 越過中心後的止擋角
   },
   bike: {

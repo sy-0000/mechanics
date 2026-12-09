@@ -112,3 +112,27 @@ export function createDisplay({ w = 0.12, h = 0.05, px = 256, bg = '#1F2421', fg
   set(['']);
   return { mesh, set, dispose() { tex.dispose(); mat.dispose(); mesh.geometry.dispose(); frame.geometry.dispose(); frame.material.dispose(); } };
 }
+
+/**
+ * 計時小遊戲(學生自己的教具上按「開始」):seconds 秒內累計 hit() 次數,結束時記錄最佳成績。
+ * 成績只留在本機教具(snapshot 給任務判斷),不送到老師頁;老師頁只看得到徽章。
+ */
+export function createGameTimer({ seconds = 30 } = {}) {
+  const G = { running: false, left: 0, count: 0, best: 0, last: null };
+  return {
+    G,
+    start() { G.running = true; G.left = seconds; G.count = 0; G.last = null; sfx.button(); },
+    hit() { if (G.running) G.count++; },
+    update(dt) {
+      if (!G.running) return;
+      G.left -= dt;
+      if (G.left <= 0) { G.running = false; G.left = 0; G.last = G.count; G.best = Math.max(G.best, G.count); sfx.stamp(); }
+    },
+    /** 顯示牌文字 */
+    lines(unit, total) {
+      if (G.running) return [`${G.count} ${unit}`, `剩 ${Math.ceil(G.left)} 秒`];
+      if (G.last != null) return [`${G.last} ${unit}`, `時間到!最佳 ${G.best}`];
+      return [`${total} ${unit}`, `按綠鈕:${seconds} 秒挑戰`];
+    },
+  };
+}
