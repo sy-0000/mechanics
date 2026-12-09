@@ -7,6 +7,8 @@ import { preview, author } from './worksUi.js';
 import { editClassroom, EDITOR_STYLE } from './editor.js';
 
 const AID_NAMES = { wiper: '雨刷', engine: '引擎', gears: '齒輪', bike: '腳踏車', clock: '時鐘', driver: '電動起子', crusher: '壓罐機(彩蛋)' };
+// 各教具的預設步驟(和 src/aids/*.js 的 defaultStage 一致):雨刷 1 = 機構(曲柄能轉)、齒輪 3 = 取捨(能換齒輪、吊重物)。送 0 會把雨刷鎖死、齒輪不能換。
+const AID_DEFAULT_STAGE = { wiper: 1, gears: 3 };
 const MODE_NAMES = { free: '自由探索', follow: '全班跟隨', pause: '暫停(請看老師)' };
 const BADGE = Object.fromEntries(BADGES.map(b => [b.id, b]));
 const VIEW_NAMES = { seat: '回到座位', board: '到黑板前', gallery: '到作品櫃前' };
@@ -188,7 +190,7 @@ async function live(id) {
     if (!s) return;
     app.querySelectorAll('[data-mode]').forEach(b => (b.onclick = () => cmd({ mode: b.dataset.mode })));
     app.querySelectorAll('[data-view]').forEach(b => (b.onclick = () => cmd({ viewpoint: b.dataset.view })));
-    app.querySelectorAll('[data-aid]').forEach(b => (b.onclick = () => cmd({ table: { kind: 'aid', aid: b.dataset.aid, stage: 0 } })));
+    app.querySelectorAll('[data-aid]').forEach(b => (b.onclick = () => cmd({ table: { kind: 'aid', aid: b.dataset.aid, stage: AID_DEFAULT_STAGE[b.dataset.aid] ?? 0 } })));
     app.querySelectorAll('[data-show]').forEach(b => (b.onclick = () => cmd({ table: { kind: 'works', works: cfg.showcase[Number(b.dataset.show)] } })));
     app.querySelectorAll('[data-pick]').forEach(b => (b.onclick = () => { const w = b.dataset.pick; pick = pick.includes(w) ? pick.filter(x => x !== w) : [...pick, w].slice(-4); render(); }));
     app.querySelector('[data-putworks]')?.addEventListener('click', () => { cmd({ table: { kind: 'works', works: pick } }); pick = []; });

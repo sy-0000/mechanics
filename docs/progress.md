@@ -25,6 +25,8 @@
 - [x] 上課控場「選作品放上中央桌」:除了作品櫃,也列出「其他已核准作品」(含預設作品),剛核准的作品不用先放進作品櫃就能上桌。學生端遇到不認得的作品 id 時用新的 `GET /api/join/:code/works?ids=…` 補抓名牌資料(只回這位老師已核准的作品與預設作品,最多 4 件)。
 - [x] 驗證:`npm run test:integration` 51 項(新增 1 項:只回已核准、別的老師拿不到);`scripts/e2e-table-direct.mjs` 5 項全過(截圖 `live-direct-pick.png`、`live-direct-student.jpg`)。
 - [x] 上傳測試檔 `test-uploads/`(`scripts/make-test-uploads.mjs`):GLB × 2、STL(公釐)、OBJ、超過面數的 GLB;經 `processWork` 實測 4 件通過、1 件被擋。
+- [x] 修正:老師控場頁選教具時送 `stage: 0`,全班跟隨時雨刷被鎖死(結構步驟)、齒輪不能換(問題步驟);改成送各教具的預設步驟(雨刷 1、齒輪 3)。
+- [x] `docs/教具操作指南.md`:七個教具的操作與任務完成方法。
 - [x] 文件:`docs/使用說明.md`(入口、老師頁結構、教具清單、檔案類型、classroom.json)、`docs/AI提示詞.md`。
 
 ### 部署前
