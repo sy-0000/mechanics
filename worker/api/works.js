@@ -14,6 +14,7 @@ const CODE_RE = /^[A-HJ-KM-NP-Z2-9]{6}$/;
 const WORK_RE = /^wrk_[A-Za-z0-9]{1,32}$/;
 const YEAR = 365 * 86_400_000;
 export const UPLOADS_PER_MIN = 10;
+export const UPLOADS_PER_IP_PER_MIN = 20;   // 學校常整班共用一個 IP,所以比單一教室寬一點
 
 async function classroomByCode(env, raw) {
   const code = String(raw ?? '').trim().toUpperCase();
@@ -71,11 +72,14 @@ export async function upload(req, env) {
   if (!(req.headers.get('Content-Type') ?? '').startsWith('multipart/form-data')) fail(415, 'multipart_required', '需要 multipart/form-data');
   let form;
   try { form = await req.formData(); } catch { fail(400, 'bad_form', '上傳資料格式錯誤'); }
-  const code = String(form.get('code') ?? '').toUpperCase();
+  const ip = clientIp(req);
+  await checkRate(env.DB, `upload-ip:${ip}`, UPLOADS_PER_IP_PER_MIN);   // 同一個 IP 每分鐘 20 次(擋單一來源對多間教室灌檔、亂猜代碼)
+  await hitRate(env.DB, `upload-ip:${ip}`);
+  const room = await classroomByCode(env, form.get('code'));
+  if (!room) fail(404, 'not_found', '找不到這個教室代碼');
+  const code = String(form.get('code')).trim().toUpperCase();      // 只有存在的教室才記錄,避免任意代碼塞滿限流表
   await checkRate(env.DB, `upload:${code}`, UPLOADS_PER_MIN);       // 規格 12:上傳每教室代碼每分鐘 10 次
   await hitRate(env.DB, `upload:${code}`);
-  const room = await classroomByCode(env, code);
-  if (!room) fail(404, 'not_found', '找不到這個教室代碼');
   const { seat, name } = seatAndName(room, form.get('seat'), form.get('name'));
   const { n } = await env.DB.prepare(`SELECT COUNT(*) AS n FROM works WHERE classroom_id = ? AND seat = ? AND status IN ('pending', 'approved')`).bind(room.id, seat).first();
   if (n >= L.perStudent) fail(409, 'too_many_works', `每人在這間教室最多 ${L.perStudent} 件作品(等待核准的也算)`);
