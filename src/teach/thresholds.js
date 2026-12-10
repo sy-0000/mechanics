@@ -23,6 +23,7 @@ export const THRESHOLDS = Object.freeze({
     climbMaxRatio: 1.3,         // 爬坡模式:齒數比 ≤ 1.3 踏板才轉得動
     circumference: 2.1,         // 輪子周長(m,教材數字)
     pedalRevs: 1,               // 踏滿一圈才算
+    autoRpm: 60,                // 「自動踩」按鈕:踏板轉速(每秒一圈)
   },
   clock: {
     motorRpm: 12,               // 中央驅動齒輪(馬達)轉速

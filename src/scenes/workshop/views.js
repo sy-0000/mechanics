@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { DESKTOP_VIEWS, VIEWPOINTS } from './layout.js';
+import { DESKTOP_VIEWS, VIEWPOINTS, ROOM } from './layout.js';
 import { C } from '../../materials/palette.js';
 
 // 視角管理。
 // 電腦:三個預設視角(座位、黑板前、作品櫃前),切換時鏡頭沿平滑曲線慢慢平移(2.5 秒、ease-in-out),位置與注視點同步過渡。
+//       到站後可以自由看四周(2026-12-10 使用者回饋):左鍵拖曳繞一整圈、右鍵拖曳平移、滾輪拉近拉遠;鏡頭不會跑出教室。
 // VR:絕不平滑移動鏡頭。以淡出(0.25 s)→ 偏移 XR 參考空間 → 淡入(0.25 s)完成瞬間傳送,
 //     並依目前頭部位置與朝向補償,讓頭剛好落在目標點、面向正對黑板。
 const ease = t => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
@@ -14,18 +15,19 @@ export function createViews({ renderer, camera, domElement, fog, dof }) {
   let current = 'seat';
   // ---------- 電腦 ----------
   const controls = new OrbitControls(camera, domElement);
-  controls.enableDamping = true; controls.dampingFactor = 0.08; controls.enablePan = false;
-  controls.rotateSpeed = 0.45; controls.zoomSpeed = 0.6;
+  controls.enableDamping = true; controls.dampingFactor = 0.08; controls.enablePan = true; controls.screenSpacePanning = true;
+  controls.rotateSpeed = 0.45; controls.zoomSpeed = 0.6; controls.panSpeed = 0.6;
   let glide = null;
 
-  function applyLimits(name) {
-    const v = DESKTOP_VIEWS[name];
-    const off = new THREE.Vector3(...v.eye).sub(new THREE.Vector3(...v.target));
-    const s = new THREE.Spherical().setFromVector3(off);
-    controls.minAzimuthAngle = s.theta - v.az; controls.maxAzimuthAngle = s.theta + v.az;
-    controls.minPolarAngle = Math.max(0.2, s.phi - v.pol); controls.maxPolarAngle = Math.min(Math.PI / 2 + 0.1, s.phi + v.pol);
-    controls.minDistance = s.radius * v.dMin; controls.maxDistance = s.radius * v.dMax;
+  // 自由看四周:方位角不限、俯仰從幾乎正上方到稍微仰視、距離 0.25–4 m;注視點與鏡頭都夾在教室內
+  function applyLimits() {
+    controls.minAzimuthAngle = -Infinity; controls.maxAzimuthAngle = Infinity;
+    controls.minPolarAngle = 0.08; controls.maxPolarAngle = Math.PI / 2 + 0.35;
+    controls.minDistance = 0.25; controls.maxDistance = 4;
   }
+  const M = 0.25, lo = new THREE.Vector3(ROOM.xMin + M, 0.25, ROOM.zMin + M), hi = new THREE.Vector3(ROOM.xMax - M, ROOM.height - 0.2, ROOM.zMax - M);
+  const tlo = new THREE.Vector3(ROOM.xMin, 0, ROOM.zMin), thi = new THREE.Vector3(ROOM.xMax, ROOM.height, ROOM.zMax);
+  const keepInside = () => { controls.target.clamp(tlo, thi); camera.position.clamp(lo, hi); };
   function setDesktopView(name) {
     const v = DESKTOP_VIEWS[name];
     camera.position.set(...v.eye); controls.target.set(...v.target); camera.lookAt(controls.target);
@@ -111,10 +113,11 @@ export function createViews({ renderer, camera, domElement, fog, dof }) {
       camera.position.copy(glide.curve.getPointAt(e));
       controls.target.lerpVectors(glide.t0, glide.t2, e);
       camera.lookAt(controls.target);
-      if (k >= 1) { const n = glide.name; glide = null; controls.enabled = true; applyLimits(n); controls.update(); }
+      if (k >= 1) { glide = null; controls.enabled = true; applyLimits(); controls.update(); }
       return;
     }
     controls.update();
+    keepInside();
   }
 
   setDesktopView('seat');

@@ -56,7 +56,7 @@ export const VIEWPOINTS = {
   gallery: { position: [1.25, 0, 2.08], yaw: Math.PI },  // 作品櫃前 1.2 m(櫃子正面 z = 3.28),面向 +Z
 };
 export const DESKTOP_VIEWS = {
-  // az / pol:環繞角度限制(弧度);dMin / dMax:距離倍率
+  // eye / target:到站時的鏡頭位置與注視點。az / pol / dMin / dMax 是舊的環繞限制(2026-12-10 起電腦版可自由看四周,不再使用)
   seat: { eye: [0, 1.58, 0.62], target: [0, 0.9, -0.75], az: 0.55, pol: 0.28, dMin: 0.55, dMax: 1.35 },
   board: { eye: [0, 1.6, -1.15], target: [0, 1.65, -3.76], az: 0.3, pol: 0.15, dMin: 0.7, dMax: 1.15 },   // 電腦版:退到 2.6 m 才看得到整面黑板(VR 站位仍是 2.0 m)
   gallery: { eye: [1.25, 1.5, 1.2], target: [1.25, 0.95, 3.4], az: 0.4, pol: 0.2, dMin: 0.6, dMax: 1.2 },   // 電腦版退到櫃前約 2 m 才看得到整個櫃子(VR 站位仍是 1.2 m)
