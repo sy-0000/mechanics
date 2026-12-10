@@ -1,11 +1,12 @@
 // 教具四 腳踏車傳動。踏板曲柄 + 前齒盤 34 / 50(銅橘)、鍊條(黃)、車架(深棕)、後齒輪 14 / 21 / 28 + 後輪(綠)。
 // 整組架在可切換平路 / 爬坡的小坡道上。撥桿換檔;爬坡時齒數比 > 1.3 踏板就踩不動。
+// 「自動踩」按鈕:踏板自己以固定轉速轉(爬坡用高速檔時卡住並停下)。
 import * as THREE from 'three';
 import { getKit, geo, SEM, N, codePlate } from './kit.js';
 import { gearRatio } from '../kinematics/bicycle.js';
 import { THRESHOLDS } from '../teach/thresholds.js';
-import { sfx } from '../audio/sfx.js';
-import { createDisplay } from './parts.js';
+import { sfx, motorStart, motorStop, motorSet } from '../audio/sfx.js';
+import { createDisplay, createButton } from './parts.js';
 
 const T = THRESHOLDS.bike;
 const PITCH = 0.0062;                         // 模型鍊條節距(公尺)
@@ -50,7 +51,7 @@ function chainPath(F, rf, R, rr) {
 export async function createAid(ctx) {
   const kit = getKit();
   const root = new THREE.Group();
-  const S = { front: 34, rear: 21, slope: 'flat', tilt: 0, pedal: 0, chainS: 0, wheel: 0, pedalRevs: 0, lastMove: 0, jamT: 0 };
+  const S = { front: 34, rear: 21, slope: 'flat', tilt: 0, pedal: 0, chainS: 0, wheel: 0, pedalRevs: 0, lastMove: 0, jamT: 0, auto: false };
 
   // ---------------- 底座(不動)+ 可傾斜的坡道 ----------------
   const st = kit.body('bikeBase');
@@ -156,15 +157,21 @@ export async function createAid(ctx) {
   const ratio = () => gearRatio(S.front, S.rear);
   crankMesh.userData.grabbable = {
     type: 'rotary', pivot: crank,
-    onRotate: d => {
-      const fwd = -d;                                   // 順時針(由學生看)= 往前踩
-      if (fwd > 0 && S.slope === 'climb' && ratio() > T.climbMaxRatio) { // 爬坡用高速檔:踩不動
-        if (S.jamT <= 0) { S.jamT = 0.25; sfx.jam(); ctx.feel('jam'); }
-        return;
-      }
-      pedal(fwd);
-    },
+    onRotate: d => { if (!S.auto) tryPedal(-d); },      // 順時針(由學生看)= 往前踩;自動踩時手不能轉
   };
+  const tooHard = () => S.slope === 'climb' && ratio() > T.climbMaxRatio;   // 爬坡用高速檔:踩不動
+  function tryPedal(fwd) {
+    if (fwd > 0 && tooHard()) { if (S.jamT <= 0) { S.jamT = 0.25; sfx.jam(); ctx.feel('jam'); } return false; }
+    pedal(fwd); return true;
+  }
+  // 自動踩:按一下開始、再按一下停
+  const setAuto = on => { S.auto = on; on ? motorStart() : motorStop(); };
+  const autoBtn = createButton({ color: SEM.input, radius: 0.016, ctx, onPress: () => setAuto(!S.auto) });
+  autoBtn.group.position.set(0.1, 0, 0.165); root.add(autoBtn.group);
+  const pA = codePlate('自動踩', 'orange', { w: 0.036, h: 0.014, px: 120 });
+  const plateA = kit.body('autoPlate');
+  plateA.add(pA.geo, { ...pA, pos: [0.1, 0.002, 0.198], rot: [-Math.PI / 2, 0, 0] });
+  root.add(plateA.build());
   function pedal(fwd) {
     S.pedal += fwd; SP.acc += fwd;
     if (fwd > 0) S.pedalRevs += fwd / (2 * Math.PI);
@@ -182,6 +189,11 @@ export async function createAid(ctx) {
   return {
     root, defaultStage: 0, stages: ['腳踏車'],
     update(dt) {
+      autoBtn.update(dt);
+      if (S.auto) {
+        if (tryPedal(T.autoRpm / 60 * 2 * Math.PI * dt)) motorSet(0.45, 0);
+        else { setAuto(false); }                        // 爬坡用高速檔:卡住、停下來(要換檔)
+      }
       if (S.jamT > 0) { S.jamT -= dt; crank.position.x = BB.x + Math.sin(S.jamT * 100) * 0.0012; } else crank.position.x = BB.x;
       S.tilt = THREE.MathUtils.damp(S.tilt, S.slope === 'climb' ? TILT : 0, 5, dt);
       tiltG.rotation.z = S.tilt;
@@ -199,7 +211,7 @@ export async function createAid(ctx) {
     moving: () => performance.now() - S.lastMove < 150 || Math.abs(S.tilt - (S.slope === 'climb' ? TILT : 0)) > 0.002,
     values: () => ({ front: S.front, rear: S.rear, ratio: +ratio().toFixed(2), dist: +(ratio() * T.circumference).toFixed(1), pedalRpm: +SP.pedalRpm.toFixed(0), kmh: +(SP.pedalRpm * ratio() / 60 * T.circumference * 3.6).toFixed(1) }),
     snapshot: () => ({ front: S.front, rear: S.rear, slope: S.slope, pedalRevs: S.pedalRevs }),
-    dispose() { disp.dispose(); },
-    debug: { S, pedal, shift: { front: () => levF.m.userData.touchable.onTouch(), rear: () => levR.m.userData.touchable.onTouch() } },
+    dispose() { motorStop(); disp.dispose(); },
+    debug: { S, pedal, auto: () => autoBtn.cap.userData.touchable.onTouch(), shift: { front: () => levF.m.userData.touchable.onTouch(), rear: () => levR.m.userData.touchable.onTouch() } },
   };
 }
