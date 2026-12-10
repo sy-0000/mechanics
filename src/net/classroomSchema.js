@@ -3,7 +3,13 @@
 // validateClassroom(cfg, { scenes }) → { ok: true, errors: [] } 或 { ok: false, errors: [{ path, msg }] }
 // 規格沒寫到的限制(標題長度、題目長度、id 格式、檔案大小……)見 docs/decisions.md「教室設定驗證」。
 // cabinet、showcase、quiz、roster 可以省略(視同空陣列)。
-import { ALL_AIDS, sanitizeName } from './protocol.js';
+import { ALL_AIDS, RETIRED_AIDS, sanitizeName } from './protocol.js';
+
+/** 自訂教具 id(老師上傳,docs/自訂教具規格.md)。 */
+export const CUSTOM_AID_RE = /^cus_[A-Za-z0-9]{1,32}$/;
+
+/** 自訂場景 id(老師上傳的房間,docs/自訂場景規格.md)。 */
+export const CUSTOM_SCENE_RE = /^sce_[A-Za-z0-9]{1,32}$/;
 
 export const SCHEMA_VERSION = 3;
 /** 場景 id。P1 起與 src/scenes/registry.js 對照(registry 的測試檢查兩邊一致)。 */
@@ -55,6 +61,16 @@ function bracesBalanced(text) {
 const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const len = s => [...s].length;
 
+/**
+ * 舊設定升級:拿掉已停用的教具(引擎、齒輪)。資料庫裡的舊教室、老師手上的舊 classroom.json 都要能打開。
+ * 回傳新物件,不改原本的;不是物件時原樣回傳(交給 validateClassroom 報錯)。
+ */
+export function migrateClassroom(cfg) {
+  if (!cfg || typeof cfg !== 'object' || !Array.isArray(cfg.aids)) return cfg;
+  if (!cfg.aids.some(a => RETIRED_AIDS.includes(a))) return cfg;
+  return { ...cfg, aids: cfg.aids.filter(a => !RETIRED_AIDS.includes(a)) };
+}
+
 export function validateClassroom(cfg, { scenes = KNOWN_SCENES } = {}) {
   const errors = [];
   const err = (path, msg) => errors.push({ path, msg });
@@ -87,12 +103,12 @@ export function validateClassroom(cfg, { scenes = KNOWN_SCENES } = {}) {
   for (const k of Object.keys(cfg)) if (!TOP_KEYS.includes(k)) err(k, '不認得的欄位');
 
   if (cfg.schema !== SCHEMA_VERSION) err('schema', `必須是 ${SCHEMA_VERSION}`);
-  if (!scenes.includes(cfg.scene)) err('scene', `不認得的場景:${String(cfg.scene)}`);
+  if (!scenes.includes(cfg.scene) && !CUSTOM_SCENE_RE.test(String(cfg.scene))) err('scene', `不認得的場景:${String(cfg.scene)}`);
   str(cfg.title, 'title', LIMITS.title);
 
-  // aids:內建教具 id,不重複,最多 10 個
+  // aids:內建教具 id 或自訂教具 cus_xxx(伺服器另外檢查是不是這位老師的),不重複,最多 10 個
   if (arr(cfg.aids, 'aids', [0, LIMITS.aids])) {
-    cfg.aids.forEach((a, i) => { if (!ALL_AIDS.includes(a)) err(`aids[${i}]`, `不認得的教具:${String(a)}`); });
+    cfg.aids.forEach((a, i) => { if (!ALL_AIDS.includes(a) && !CUSTOM_AID_RE.test(String(a))) err(`aids[${i}]`, `不認得的教具:${String(a)}`); });
     unique(cfg.aids, 'aids', '教具');
   }
 

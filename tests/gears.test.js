@@ -4,10 +4,7 @@ import {
   gearProfile, meshAngle, transformPolygon, overlapAreaEstimate,
   toothArea, trainSpeedRatio, backlashAngle, pitchRadius,
 } from '../src/kinematics/gears.js';
-import {
-  GEAR_PAIRS, CORRECT, totalReduction, isCorrectClock,
-  centerDistancesEqual, trainAngles, hourPerMinuteRatio,
-} from '../src/kinematics/clock.js';
+import { CLOCK_TEETH, CLOCK_DIRS, CLOCK_M, clockSpeeds, clockDistances } from '../src/kinematics/clock.js';
 
 describe('齒輪基本公式', () => {
   it('d = m z;a = m(zA+zB)/2', () => {
@@ -47,53 +44,27 @@ describe('齒形不相交(隨機角度)', () => {
   });
 });
 
-describe('同軸複合齒輪相位', () => {
-  it('同軸兩輪角度始終同步(差固定安裝相位)', () => {
-    // 中間軸:45 齒(被 15 齒帶動)與 12 齒同軸
-    for (let i = 0; i < 20; i++) {
-      const tMin = (i / 20) * 4 * Math.PI;
-      const { wheel1 } = trainAngles(tMin);
-      // 45 齒輪角 = 12 齒輪角(同一根軸)
-      const ang45 = wheel1;
-      const ang12 = wheel1;
-      expect(ang45).toBe(ang12);
-      // 嚙合關係:wheel1 = −(15/45)·tMin
-      expect(wheel1).toBeCloseTo(-(15 / 45) * tMin, 12);
+describe('時鐘(中央驅動 + 三個 120° 從動輪)', () => {
+  it('從動輪轉速 = −中央 × z中 / z從(小齒輪快、大齒輪慢)', () => {
+    const v = clockSpeeds(12);
+    expect(v.second).toBeCloseTo(-36, 12);
+    expect(v.minute).toBeCloseTo(-12, 12);
+    expect(v.hour).toBeCloseTo(-6, 12);
+    expect(Math.abs(v.second)).toBeGreaterThan(Math.abs(v.minute));
+    expect(Math.abs(v.minute)).toBeGreaterThan(Math.abs(v.hour));
+  });
+  it('三個從動輪間隔 120°', () => {
+    const a = Object.values(CLOCK_DIRS).sort((x, y) => x - y);
+    expect(a[1] - a[0]).toBe(120); expect(a[2] - a[1]).toBe(120);
+  });
+  it('三個從動輪彼此不相碰(齒頂圓不重疊)', () => {
+    const d = clockDistances(), ra = k => (CLOCK_M * CLOCK_TEETH[k]) / 2 + CLOCK_M;
+    const pos = k => [d[k] * Math.cos(CLOCK_DIRS[k] * Math.PI / 180), d[k] * Math.sin(CLOCK_DIRS[k] * Math.PI / 180)];
+    const ks = ['second', 'minute', 'hour'];
+    for (let i = 0; i < 3; i++) for (let j = i + 1; j < 3; j++) {
+      const [p, q] = [pos(ks[i]), pos(ks[j])];
+      expect(Math.hypot(p[0] - q[0], p[1] - q[1])).toBeGreaterThan(ra(ks[i]) + ra(ks[j]) + 2);
     }
-  });
-});
-
-describe('時鐘輪系', () => {
-  it('正確配置總比 = 12(分針 12 圈 → 時針 1 圈)', () => {
-    expect(totalReduction(CORRECT.stage1, CORRECT.stage2)).toBeCloseTo(12, 12);
-    expect(isCorrectClock(CORRECT.stage1, CORRECT.stage2)).toBe(true);
-    expect(isCorrectClock(CORRECT.stage2, CORRECT.stage1)).toBe(true); // 4×3 也對
-  });
-
-  it('只有 3×4 與 4×3 兩種正確組合', () => {
-    let correct = 0;
-    for (const p1 of GEAR_PAIRS) {
-      for (const p2 of GEAR_PAIRS) {
-        if (isCorrectClock(p1, p2)) correct++;
-      }
-    }
-    expect(correct).toBe(2);
-  });
-
-  it('五組齒輪對兩級中心距皆相等(相加都是 60)', () => {
-    for (const p1 of GEAR_PAIRS) {
-      for (const p2 of GEAR_PAIRS) {
-        expect(centerDistancesEqual(p1, p2, 1.8)).toBe(true);
-      }
-      expect(p1[0] + p1[1]).toBe(60);
-    }
-  });
-
-  it('時針與分針同向(兩次外嚙合反向抵銷)', () => {
-    const { minute, hour } = trainAngles(2 * Math.PI * 12);
-    expect(Math.sign(hour)).toBe(Math.sign(minute));
-    expect(hour).toBeCloseTo(2 * Math.PI, 12);
-    expect(hourPerMinuteRatio(CORRECT.stage1, CORRECT.stage2)).toBeCloseTo(1 / 12, 12);
   });
 });
 

@@ -93,6 +93,12 @@ describe.skipIf(!serverUp)('測驗(20 人)', () => {
     // 別的老師不能匯出
     const other = await newTeacher();
     expect((await fetch(`${API}/api/quiz/${runs[0].id}/export`, { headers: { Cookie: other.cookieHeader() } })).status).toBe(404);
+    // 刪除:別的老師不行;自己的可以,刪完列表和 CSV 都沒有了
+    const del = (who) => fetch(`${API}/api/quiz/${runs[0].id}`, { method: 'DELETE', headers: { Cookie: who.cookieHeader(), Origin: API } });
+    expect((await del(other)).status).toBe(404);
+    expect((await del(T)).status).toBe(200);
+    expect((await T.get(`/api/classrooms/${room.id}/quiz-runs`)).data.runs.map(r => r.id)).not.toContain(runs[0].id);
+    expect((await fetch(`${API}/api/quiz/${runs[0].id}/export`, { headers: { Cookie: T.cookieHeader() } })).status).toBe(404);
   });
 
   it('沒有題目的教室:開始測驗回錯誤訊息', async () => {

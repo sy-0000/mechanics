@@ -2,7 +2,7 @@
 // Worker 先驗證身分(學生:教室代碼;老師:session cookie + 擁有者)才把連線轉進來,
 // 用 X-Role / X-Classroom-Id / X-Config-Version 標頭告訴 DO(DO 不對外,只有 Worker 能呼叫)。
 import { DurableObject } from 'cloudflare:workers';
-import { decode, server, sanitizeName, sanitizeSeat, defaultState, applyCmd, MAX_MESSAGE_BYTES, RATE_LIMIT_PER_SEC, ALL_AIDS } from '../src/net/protocol.js';
+import { decode, server, sanitizeName, sanitizeSeat, defaultState, applyCmd, MAX_MESSAGE_BYTES, RATE_LIMIT_PER_SEC, isAidId } from '../src/net/protocol.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const OFFLINE_MS = 40 * 1000;        // 超過兩次心跳沒收到 → 離線
@@ -132,7 +132,7 @@ export class ClassroomLive extends DurableObject {
     if (msg.t === 'ping') { this.sql.exec('UPDATE roster SET lastSeen = ? WHERE clientId = ?', Date.now(), att.clientId); return; }
     if (msg.t === 'progress') {
       const badges = Array.isArray(msg.badges) ? msg.badges.slice(0, 32).map(b => String(b).slice(0, 48)) : [];
-      const aid = ALL_AIDS.includes(msg.aid) ? msg.aid : '';
+      const aid = isAidId(msg.aid) ? msg.aid : '';
       this.sql.exec('UPDATE roster SET aid = ?, stage = ?, badges = ?, lastSeen = ? WHERE clientId = ?',
         aid, Number.isInteger(msg.stage) ? msg.stage : 0, JSON.stringify(badges), Date.now(), att.clientId);
       this.pushRoster();

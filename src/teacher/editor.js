@@ -4,13 +4,14 @@
 import { api, esc, downloadJson } from './common.js';
 import { preview, author } from './worksUi.js';
 import { createBoardPreview, previewProblems } from './boardPreview.js';
-import { validateClassroom, LIMITS, visibleLength } from '../net/classroomSchema.js';
+import { validateClassroom, migrateClassroom, LIMITS, visibleLength } from '../net/classroomSchema.js';
 import { ALL_AIDS } from '../net/protocol.js';
+import { fetchCustomAids, aidName } from './customAidsUi.js';
+import { fetchCustomScenes, sceneName } from './customScenesUi.js';
 import { assetUrl } from '../app/boardPages.js';
 import { processBoardImage, checkFile } from '../app/boardImage.js';
 import { parseRoster, toSlots, fromSlots, placeInSlots, removeFromSlots, nextId, newPage, newQuestion, textToLines, move, errorsByTab, CABINET_SLOTS, SHOWCASE_SLOTS, MAX_SHOWCASES } from './editorModel.js';
 
-const AID_NAMES = { wiper: '雨刷', engine: '引擎', gears: '齒輪', bike: '腳踏車', clock: '時鐘', driver: '電動起子', crusher: '壓罐機(彩蛋)' };
 const TABS = [['basic', '基本與教具'], ['board', '黑板'], ['cabinet', '作品櫃'], ['quiz', '測驗'], ['roster', '名冊'], ['io', '匯入 / 匯出']];
 const ZONE_NAMES = { left: '左塊', center: '中區', right: '右區' };
 const LETTERS = ['A', 'B', 'C', 'D'];
@@ -54,7 +55,7 @@ export const EDITOR_STYLE = `
 /** 打開教室編輯器。tab:一開始的分頁。 */
 export async function editClassroom(app, id, { onBack, tab = 'basic' } = {}) {
   app.innerHTML = '<p class="hint">載入中…</p>';
-  const [cr, wr] = await Promise.all([api('GET', `/api/classrooms/${id}`), api('GET', '/api/works?status=approved')]);
+  const [cr, wr, customs, scenes] = await Promise.all([api('GET', `/api/classrooms/${id}`), api('GET', '/api/works?status=approved'), fetchCustomAids(), fetchCustomScenes()]);
   if (!cr.ok) return onBack?.(cr.data.message);
   const room = cr.data.classroom;
   let draft = structuredClone(room.config), version = room.configVersion, dirty = false, current = tab, pageIdx = 0, selected = null, msg = '';
@@ -129,15 +130,18 @@ export async function editClassroom(app, id, { onBack, tab = 'basic' } = {}) {
 
   // ---------------- 基本與教具 ----------------
   function basicTab(el) {
-    const order = [...draft.aids, ...ALL_AIDS.filter(a => !draft.aids.includes(a))];
+    const order = [...draft.aids, ...[...ALL_AIDS, ...customs.keys()].filter(a => !draft.aids.includes(a))];
     el.innerHTML = `
-      <div class="card col" style="max-width:520px"><label>教室名稱(最多 ${LIMITS.title} 字,學生起始頁看得到)<input id="title" maxlength="${LIMITS.title}" value="${esc(draft.title)}"></label></div>
+      <div class="card col" style="max-width:520px"><label>教室名稱(最多 ${LIMITS.title} 字,學生起始頁看得到)<input id="title" maxlength="${LIMITS.title}" value="${esc(draft.title)}"></label>
+        <label>場景<select id="scene">${[...new Set(['workshop', ...scenes.keys(), draft.scene])].map(s => `<option value="${esc(s)}" ${s === draft.scene ? 'selected' : ''}>${esc(sceneName(s, scenes))}</option>`).join('')}</select></label>
+        <p class="hint">自訂場景在「我的教室 → 自訂場景」上傳。上課中換場景:自訂場景之間會直接換;和工作坊互換要學生重新整理頁面。</p></div>
       <div class="card"><h3>教具(勾選的會出現在學生選單;拖曳 ☰ 或按 ↑↓ 調整順序)</h3>
         <ol class="aids">${order.map(a => { const on = draft.aids.includes(a), i = draft.aids.indexOf(a); return `<li data-aid="${a}" class="${on ? '' : 'off'}" draggable="${on}">
-          <span class="handle">☰</span><label class="inline"><input type="checkbox" ${on ? 'checked' : ''}> ${AID_NAMES[a]}</label><span class="grow"></span>
+          <span class="handle">☰</span><label class="inline"><input type="checkbox" ${on ? 'checked' : ''}> ${esc(aidName(a, customs))}</label><span class="grow"></span>
           ${on ? `<button class="small" data-up ${i === 0 ? 'disabled' : ''}>↑</button><button class="small" data-down ${i === draft.aids.length - 1 ? 'disabled' : ''}>↓</button>` : ''}</li>`; }).join('')}</ol>
-        <p class="hint">${draft.aids.length} 個教具。沒有勾選任何教具時,這間教室只能看作品或測驗。</p></div>`;
+        <p class="hint">${draft.aids.length} 個教具(最多 ${LIMITS.aids} 個)。沒有勾選任何教具時,這間教室只能看作品或測驗。自訂教具在「我的教室 → 自訂教具」上傳。</p></div>`;
     el.querySelector('#title').oninput = e => { draft.title = e.target.value; changed(); };
+    el.querySelector('#scene').onchange = e => { draft.scene = e.target.value; changed(); };
     el.querySelectorAll('li[data-aid]').forEach(li => {
       const a = li.dataset.aid;
       li.querySelector('input').onchange = e => { draft.aids = e.target.checked ? [...draft.aids, a] : draft.aids.filter(x => x !== a); changed(); basicTab(el); };
@@ -348,7 +352,7 @@ export async function editClassroom(app, id, { onBack, tab = 'basic' } = {}) {
     el.querySelector('#exp').onclick = () => downloadJson(draft, `classroom-${room.code}.json`);
     el.querySelector('#imp').onchange = async e => {
       const f = e.target.files[0]; if (!f) return;
-      let cfg; try { cfg = JSON.parse(await f.text()); } catch { el.querySelector('#ioerr').textContent = '不是有效的 JSON 檔'; return; }
+      let cfg; try { cfg = migrateClassroom(JSON.parse(await f.text())); } catch { el.querySelector('#ioerr').textContent = '不是有效的 JSON 檔'; return; }
       const v = validateClassroom(cfg);
       if (!v.ok && !confirm(`這個檔案有 ${v.errors.length} 個問題(例如「${friendly(v.errors[0].path)}:${v.errors[0].msg}」)。還是要匯入、再手動修正嗎?`)) return;
       draft = cfg; slots = null;

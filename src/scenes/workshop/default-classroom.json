@@ -2,94 +2,128 @@
   "schema": 3,
   "scene": "workshop",
   "title": "機構教室(預設)",
-  "aids": ["wiper", "engine", "gears", "bike", "clock", "driver", "crusher"],
+  "aids": [
+    "wiper",
+    "crusher",
+    "clock",
+    "bike",
+    "driver"
+  ],
   "boardPages": [
     {
       "id": "wiper",
-      "left": { "title": "雨刷:曲柄搖桿", "points": ["四連桿:機架、曲柄、連桿、搖桿", "葛氏定理:最短 + 最長 ≤ 另外兩根", "最短桿當曲柄,就能轉整圈", "擺動角決定雨刷刷多寬"] },
-      "center": { "type": "text", "lines": [
-        "最短的桿接在機架旁邊當曲柄,就能轉整圈",
-        "\\color{yellow}{最短 + 最長 ≤ 另外兩根 → 有桿能轉整圈}",
-        "例:6 + 20 ≤ 9 + 19 ✔",
-        "\\color{green}{這組是:曲柄搖桿}",
-        "\\color{blue}{雨刷擺動角 = 84°}"
-      ] },
-      "right": null
-    },
-    {
-      "id": "engine",
-      "left": { "title": "引擎:曲柄滑塊", "points": ["來回的直線運動變成轉圈", "行程 = 2 × 曲柄長", "死點:曲柄和連桿排成一直線", "上死點剛過時點火", "靠飛輪的慣性轉過死點"] },
-      "center": { "type": "text", "lines": [
-        "把搖桿換成滑塊,來回的直線運動就能變成轉圈",
-        "行程 = 2 × \\color{orange}{曲柄長}",
-        "例:2 × \\color{orange}{5} = \\color{green}{10} cm",
-        "死點:\\color{orange}{曲柄}和\\color{yellow}{連桿}排成一直線(\\color{blue}{θ = 0° 或 180°})",
-        "在死點,推活塞也轉不動曲柄",
-        "所以要在上死點剛過時點火,推完之後靠飛輪的慣性轉回來"
-      ] },
-      "right": null
-    },
-    {
-      "id": "gears",
-      "left": { "title": "齒輪:用速度換力氣", "points": ["轉得慢,力就大", "接觸點走過的長度一樣", "力矩比 = 齒數比", "轉速 × 力矩,兩輪一樣"] },
-      "center": { "type": "text", "lines": [
-        "轉得慢,力就大;轉得快,力就小",
-        "走過一樣長:\\color{orange}{r_{A}} × \\color{blue}{θ_{A}} = \\color{green}{r_{B}} × \\color{blue}{θ_{B}}",
-        "換成齒數:\\color{orange}{z_{A}} × \\color{blue}{θ_{A}} = \\color{green}{z_{B}} × \\color{blue}{θ_{B}}",
-        "例:\\color{orange}{10} × 360° = \\color{green}{30} × \\color{blue}{θ_{B}},所以 \\color{blue}{θ_{B} = 120°}",
-        "力矩 = 力 × 半徑:\\color{green}{τ_{B}} ÷ \\color{orange}{τ_{A}} = \\color{green}{z_{B}} ÷ \\color{orange}{z_{A}}",
-        "例:\\color{green}{30} ÷ \\color{orange}{10} = 3,力矩是 3 倍",
-        "轉速 × 力矩,兩輪一樣(不計損失)"
-      ] },
-      "right": null
-    },
-    {
-      "id": "bike",
-      "left": { "title": "腳踏車:齒數比", "points": ["齒數比 = 前齒盤 ÷ 後齒輪", "爬坡用低速檔", "平路用高速檔", "鍊條讓前後齒輪同方向轉"] },
-      "center": { "type": "text", "lines": [
-        "爬坡用低速檔(\\color{orange}{前盤小}、\\color{green}{後輪大})",
-        "平路用高速檔(\\color{orange}{前盤大}、\\color{green}{後輪小})",
-        "齒數比 = \\color{orange}{前齒盤} ÷ \\color{green}{後齒輪}",
-        "例:\\color{orange}{34} ÷ \\color{green}{21} ≈ 1.62,踏一圈,後輪轉約 1.62 圈",
-        "踏一圈前進 = 後輪圈數 × 輪子周長",
-        "例:1.62 × 2.1 m ≈ 3.4 m",
-        "\\color{yellow}{鍊條}讓前後齒輪同方向轉,不需要惰輪"
-      ] },
-      "right": null
-    },
-    {
-      "id": "clock",
-      "left": { "title": "時鐘:複合輪系", "points": ["分針轉 12 圈,時針轉 1 圈", "總減速比 = 第一級 × 第二級", "每組齒數相加都是 60", "背隙要很小"] },
-      "center": { "type": "text", "lines": [
-        "\\color{orange}{分針}轉 12 圈,\\color{green}{時針}才轉 1 圈",
-        "總減速比 = 第一級 × 第二級",
-        "(\\color{yellow}{z_{2}} ÷ \\color{orange}{z_{1}}) × (\\color{green}{z_{4}} ÷ \\color{yellow}{z_{3}}) = 12",
-        "每組齒數相加都是 60,兩根指針才能裝在同一個中心",
-        "背隙:齒輪之間會留一點小空隙,鐘錶這類精密機構的空隙要很小"
-      ] },
-      "right": null
-    },
-    {
-      "id": "driver",
-      "left": { "title": "電動起子:減速機", "points": ["馬達轉得快但沒力", "減速後變慢但很有力", "總減速比 = 兩級相乘", "輸出力矩 = 馬達力矩 × 減速比"] },
-      "center": { "type": "text", "lines": [
-        "\\color{orange}{馬達}轉得很快但沒力,經過減速,\\color{green}{變慢但很有力}",
-        "總減速比 = 第一級 × 第二級",
-        "(\\color{yellow}{50} ÷ \\color{orange}{10}) × (\\color{green}{48} ÷ \\color{yellow}{12}) = 5 × 4 = 20",
-        "輸出轉速 = \\color{orange}{1200} ÷ 20 = \\color{green}{60} 轉/分",
-        "輸出力矩 = \\color{orange}{馬達力矩} × 20(不計損失)"
-      ] },
+      "left": {
+        "title": "示範一 雨刷",
+        "points": [
+          "馬達帶動曲柄轉圈",
+          "連桿把轉圈變成來回擺動",
+          "把雨刷移到玻璃上刷乾淨"
+        ]
+      },
+      "center": {
+        "type": "text",
+        "lines": [
+          "按按鈕:馬達開始轉",
+          "用滑桿把雨刷移到玻璃前",
+          "整面玻璃刷乾淨就能拿到徽章"
+        ]
+      },
       "right": null
     },
     {
       "id": "crusher",
-      "left": { "title": "壓罐機:肘節", "points": ["連桿越接近一直線,力越大", "放大倍率 = 壓板的力 ÷ 手的力", "過了中心點就會鎖住"] },
-      "center": { "type": "text", "lines": [
-        "\\color{yellow}{連桿}越接近一直線,小力就能變大力",
-        "放大倍率 = \\color{green}{壓板的力} ÷ \\color{orange}{手的力}",
-        "鐵罐要大約 11.9 倍才壓得扁",
-        "過了中心點就會鎖住,放手也不會彈開"
-      ] },
+      "left": {
+        "title": "示範二 壓罐器:肘節",
+        "points": [
+          "連桿越接近一直線,力越大",
+          "放大倍率 = 壓板的力 ÷ 手的力",
+          "過了中心點就會鎖住"
+        ]
+      },
+      "center": {
+        "type": "text",
+        "lines": [
+          "\\color{yellow}{連桿}越接近一直線,小力就能變大力",
+          "放大倍率 = \\color{green}{壓板的力} ÷ \\color{orange}{手的力}",
+          "鐵罐要大約 11.9 倍才壓得扁",
+          "過了中心點就會鎖住,放手也不會彈開",
+          "綠鈕:30 秒挑戰,壓扁 6 個拿徽章"
+        ]
+      },
+      "right": null
+    },
+    {
+      "id": "clock",
+      "left": {
+        "title": "示範三 時鐘:齒輪轉速",
+        "points": [
+          "中央齒輪帶動三個齒輪",
+          "齒數越多轉越慢",
+          "轉速 = 中央轉速 × 中央齒數 ÷ 自己齒數",
+          "相嚙合的兩個齒輪轉向相反"
+        ]
+      },
+      "center": {
+        "type": "text",
+        "lines": [
+          "\\color{orange}{中央齒輪}(30 齒)同時帶動\\color{green}{秒、分、時}三個齒輪",
+          "轉速 = \\color{orange}{中央轉速} × \\color{orange}{30} ÷ \\color{green}{自己齒數}",
+          "例:中央 12 rpm → 秒 36、分 12、時 6 rpm",
+          "齒數越多轉越慢;嚙合的兩個齒輪轉向相反",
+          "這是示意比例,真的時鐘要用好幾級齒輪才做得出 60 倍、12 倍"
+        ]
+      },
+      "right": null
+    },
+    {
+      "id": "bike",
+      "left": {
+        "title": "示範四 腳踏車:齒數比",
+        "points": [
+          "齒數比 = 前齒盤 ÷ 後齒輪",
+          "爬坡用低速檔",
+          "平路用高速檔",
+          "鍊條讓前後齒輪同方向轉"
+        ]
+      },
+      "center": {
+        "type": "text",
+        "lines": [
+          "爬坡用低速檔(\\color{orange}{前盤小}、\\color{green}{後輪大})",
+          "平路用高速檔(\\color{orange}{前盤大}、\\color{green}{後輪小})",
+          "齒數比 = \\color{orange}{前齒盤} ÷ \\color{green}{後齒輪}",
+          "例:\\color{orange}{34} ÷ \\color{green}{21} ≈ 1.62,踏一圈,後輪轉約 1.62 圈",
+          "踏一圈前進 = 後輪圈數 × 輪子周長",
+          "例:1.62 × 2.1 m ≈ 3.4 m",
+          "\\color{yellow}{鍊條}讓前後齒輪同方向轉,不需要惰輪",
+          "顯示牌:車速 km/h = 後輪轉速 × 周長"
+        ]
+      },
+      "right": null
+    },
+    {
+      "id": "driver",
+      "left": {
+        "title": "示範五 電動起子:減速機",
+        "points": [
+          "馬達轉得快但沒力",
+          "減速後變慢但很有力",
+          "總減速比 = 兩級相乘",
+          "輸出力矩 = 馬達力矩 × 減速比"
+        ]
+      },
+      "center": {
+        "type": "text",
+        "lines": [
+          "\\color{orange}{馬達}轉得很快但沒力,經過減速,\\color{green}{變慢但很有力}",
+          "總減速比 = 第一級 × 第二級",
+          "(\\color{yellow}{50} ÷ \\color{orange}{10}) × (\\color{green}{48} ÷ \\color{yellow}{12}) = 5 × 4 = 20",
+          "輸出轉速 = \\color{orange}{1200} ÷ 20 = \\color{green}{60} 轉/分",
+          "輸出力矩 = \\color{orange}{馬達力矩} × 20(不計損失)",
+          "長按「鎖入 / 退出」,鎖到底才能按「下一顆」",
+          "綠鈕:30 秒挑戰,鎖好 6 顆拿徽章"
+        ]
+      },
       "right": null
     }
   ],

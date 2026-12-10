@@ -4,7 +4,6 @@ import { classify, searchWiperDefault, rockerLimits, minTransmissionAngle, DEG, 
 import { THRESHOLDS as T } from '../src/teach/thresholds.js';
 import { MISSIONS, BADGES, createMissionTracker } from '../src/teach/missions.js';
 import { gearRatio } from '../src/kinematics/bicycle.js';
-import { centerDistance } from '../src/kinematics/gears.js';
 
 describe('四連桿分類(整合提示詞 3.1)', () => {
   it('五種分類都正確', () => {
@@ -56,28 +55,9 @@ describe('任務門檻(thresholds.js)', () => {
     for (let i = 0; i < n; i++) done = done.concat(tr.feed(aid, snap, dt).map(m => m.id));
     return done.includes(id);
   };
-  it('雨刷:覆蓋率 ≥ 90%;設計雨刷要曲柄搖桿;雙搖桿加分(三搖桿不算)', () => {
-    expect(run('wiper', 'hand-wipe', { d: 20, a: 6, b: 19, c: 9, glass: 'narrow', coverage: 0.9, byHand: true })).toBe(true);
-    expect(run('wiper', 'hand-wipe', { d: 20, a: 6, b: 19, c: 9, glass: 'narrow', coverage: 0.89, byHand: true })).toBe(false);
-    expect(run('wiper', 'design-wiper', { d: 8, a: 4, b: 8, c: 5, glass: 'wide', coverage: 0.95 })).toBe(true);
-    expect(run('wiper', 'design-wiper', { d: 10, a: 5, b: 10, c: 5, glass: 'wide', coverage: 1 })).toBe(false); // 變點
-    expect(run('wiper', 'double-rocker', { d: 14, a: 12, b: 5, c: 11 })).toBe(true);
-    expect(run('wiper', 'double-rocker', { d: 20, a: 12, b: 8, c: 9 })).toBe(false);
-  });
-  it('引擎:連續 10 圈;死點 ±5° 停 1 秒;行程 ±0.5 cm', () => {
-    expect(run('engine', 'start-engine', { runRevs: 10, theta: 100, omega: 3 })).toBe(true);
-    expect(run('engine', 'start-engine', { runRevs: 9.9, theta: 100, omega: 3 })).toBe(false);
-    expect(run('engine', 'dead-center', { theta: 184, omega: 0, runRevs: 0 }, 0.1, 11)).toBe(true);
-    expect(run('engine', 'dead-center', { theta: 186, omega: 0, runRevs: 0 }, 0.1, 30)).toBe(false);
-    expect(run('engine', 'dead-center', { theta: 2, omega: 0, runRevs: 0 }, 0.1, 9)).toBe(false);
-    expect(run('engine', 'measure-stroke', { caliperSet: true, caliper: 10.4, stroke: 10 })).toBe(true);
-    expect(run('engine', 'measure-stroke', { caliperSet: true, caliper: 10.6, stroke: 10 })).toBe(false);
-  });
-  it('齒輪:減速比 ≥ 3 才拉到頂;風扇最快是 40 帶 10;一圈變兩圈', () => {
-    expect(run('gears', 'lift', { zA: 10, zB: 30, load: 'weight', lift: 1 })).toBe(true);
-    expect(run('gears', 'lift', { zA: 15, zB: 40, load: 'weight', lift: 1 })).toBe(false);
-    expect(run('gears', 'fan', { zA: 40, zB: 10, load: 'fan', motorOn: true })).toBe(true);
-    expect(run('gears', 'one-two', { zA: 30, zB: 15, turnsA: 1 })).toBe(true);
+  it('雨刷:所有水滴都擦掉才算整面擦乾淨', () => {
+    expect(run('wiper', 'clean-glass', { clean: 1 })).toBe(true);
+    expect(run('wiper', 'clean-glass', { clean: 0.99 })).toBe(false);
   });
   it('腳踏車:爬坡只有 34 / 28 符合;平路最遠是 50 / 14', () => {
     const ok = [];
@@ -85,12 +65,6 @@ describe('任務門檻(thresholds.js)', () => {
     expect(ok).toEqual([[34, 28]]);
     expect(run('bike', 'sprint', { front: 50, rear: 14, slope: 'flat', pedalRevs: 1 })).toBe(true);
     expect(run('bike', 'climb', { front: 34, rear: 21, slope: 'climb', pedalRevs: 1 })).toBe(false);
-  });
-  it('時鐘:只有 3 × 4 或 4 × 3 是 12;五組齒數和都是 60(中心距相等)', () => {
-    const answers = [];
-    for (const p1 of T.clock.pairs) for (const p2 of T.clock.pairs) if ((p1[1] / p1[0]) * (p2[1] / p2[0]) === 12) answers.push([p1, p2]);
-    expect(answers).toEqual([[[15, 45], [12, 48]], [[12, 48], [15, 45]]]);
-    for (const p of T.clock.pairs) expect(centerDistance(2.5, ...p)).toBeCloseTo(75, 9);
   });
   it('每個任務都有徽章(名稱寫學會了什麼)', () => {
     expect(BADGES.length).toBe(Object.values(MISSIONS).flat().length);

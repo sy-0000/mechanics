@@ -17,15 +17,16 @@ import { createQuizTable, LETTERS } from '../quiz/board3d.js';
 
 export const AIDS = {
   wiper: { name: '雨刷', icon: '刷', load: () => import('../aids/wiper.js') },
-  engine: { name: '引擎', icon: '引', load: () => import('../aids/engine.js') },
-  gears: { name: '齒輪', icon: '齒', load: () => import('../aids/gears.js') },
-  bike: { name: '腳踏車', icon: '車', load: () => import('../aids/bike.js') },
+  crusher: { name: '壓罐器', icon: '壓', load: () => import('../aids/crusher.js') },
   clock: { name: '時鐘', icon: '鐘', load: () => import('../aids/clock.js') },
+  bike: { name: '腳踏車', icon: '車', load: () => import('../aids/bike.js') },
   driver: { name: '電動起子', icon: '起', load: () => import('../aids/driver.js') },
-  crusher: { name: '壓罐機(彩蛋)', icon: '壓', load: () => import('../aids/crusher.js') },
 };
 
-export function createApp({ renderer, scene, camera, classroom, onProgress, onAnswer, config: config0 = DEFAULT_CLASSROOM, assetBase: assetBase0 = '/files/boards/', worksBase = '/files/works/', works = new Map(), fetchWorks = async () => [] }) {
+/** 自訂教具 id(老師上傳,docs/自訂教具規格.md)。 */
+export const isCustomAid = id => /^cus_[A-Za-z0-9]{1,32}$/.test(id);
+
+export function createApp({ renderer, scene, camera, classroom, onProgress, onAnswer, config: config0 = DEFAULT_CLASSROOM, assetBase: assetBase0 = '/files/boards/', worksBase = '/files/works/', works = new Map(), fetchWorks = async () => [], aidsBase = '/files/aids/', customAids = new Map() }) {
   // 教室設定可以在上課中更新(老師存檔 → configVersion + 1 → setConfig);works 是同一個 Map,內容就地更新
   let config = config0, assetBase = assetBase0;
   const kit = getKit();
@@ -65,11 +66,19 @@ export function createApp({ renderer, scene, camera, classroom, onProgress, onAn
 
   // ---------------- 選單 ----------------
   // 選單 = 教室設定的教具清單(順序照設定)
-  let aidList = config.aids.filter(id => AIDS[id]);
+  // 內建教具或自訂教具(customAids:id → { title },由伺服器 / catalog 提供)
+  const aidDef = id => AIDS[id] ?? (isCustomAid(id) && customAids.has(id) ? {
+    name: customAids.get(id).title, icon: '自',
+    load: async () => {
+      const { createCustomAid, customAidUrl } = await import('../aids/custom.js');
+      return { createAid: c => createCustomAid(c, { modelUrl: customAidUrl(aidsBase, id, 'model.glb'), rigUrl: customAidUrl(aidsBase, id, 'rig.json') }) };
+    },
+  } : null);
+  let aidList = config.aids.filter(id => aidDef(id));
   // 作品櫃子選單:縮圖清單,點一下上桌 / 拿下來(最多 4 件)
   const cabinetIds = () => (config.cabinet ?? []).filter(id => works.has(id));
   const rootMenu = () => [
-    ...aidList.map(id => ({ id, name: AIDS[id].name, icon: AIDS[id].icon })),
+    ...aidList.map(id => ({ id, name: aidDef(id).name, icon: aidDef(id).icon })),
     ...(cabinetIds().length ? [{ id: '__works', name: '作品櫃', icon: '櫃', keepOpen: true }] : []),
   ];
   const worksMenu = () => [
@@ -110,7 +119,7 @@ export function createApp({ renderer, scene, camera, classroom, onProgress, onAn
     const draw = () => cell.draw((g, w, h) => {
       g.fillStyle = '#F6F1E4'; g.fillRect(0, 0, w, h);
       g.strokeStyle = 'rgba(80,70,60,0.25)'; g.lineWidth = 2; g.strokeRect(3, 3, w - 6, h - 6);
-      g.fillStyle = '#3B3631'; g.font = `26px ${FONT}`; g.textBaseline = 'middle'; g.fillText(`任務・${AIDS[id].name}`, 14, 22);
+      g.fillStyle = '#3B3631'; g.font = `26px ${FONT}`; g.textBaseline = 'middle'; g.fillText(`任務・${aidDef(id).name}`, 14, 22);
       list.forEach((m, i) => {
         const y = 62 + i * 46, done = missions.isDone(`${id}:${m.id}`);
         g.strokeStyle = '#3B3631'; g.lineWidth = 2.5; g.strokeRect(14, y - 13, 26, 26);
@@ -148,7 +157,7 @@ export function createApp({ renderer, scene, camera, classroom, onProgress, onAn
       const prev = G.currentId;
       unload();
       G.prevId = prev;
-      const mod = await AIDS[id].load();
+      const mod = await aidDef(id).load();
       const aid = await mod.createAid(ctx);
       aid.root.name = `aid:${id}`;
       anchor.add(aid.root);
@@ -355,11 +364,12 @@ export function createApp({ renderer, scene, camera, classroom, onProgress, onAn
 
   // ---------------- 上課中更新教室設定(規格 13.1 configVersion) ----------------
   /** 套用新的教室設定:選單、黑板、作品櫃、作品資料。不重新載入頁面(VR 不會被踢出)。 */
-  function setConfig({ config: next, works: nextWorks, assetBase: nextAssets }) {
+  function setConfig({ config: next, works: nextWorks, assetBase: nextAssets, customAids: nextCustom }) {
     config = next;
+    if (nextCustom) { customAids.clear(); for (const [k, v] of nextCustom) customAids.set(k, v); }
     if (nextAssets) assetBase = nextAssets;
     if (nextWorks) { works.clear(); for (const [k, v] of nextWorks) works.set(k, v); }
-    aidList = config.aids.filter(id => AIDS[id]);
+    aidList = config.aids.filter(id => aidDef(id));
     // 目前的教具不在新清單 → 卸載;桌上作品只留還有資料的
     if (G.currentId && !aidList.includes(G.currentId)) { unload(); G.pageId = null; classroom.board.clearZones(['center', 'right']); }
     if (G.workIds.some(id => !works.has(id))) showWorks(G.workIds.filter(id => works.has(id)));

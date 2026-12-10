@@ -91,24 +91,30 @@ describe.skipIf(!serverUp)('教室 CRUD', () => {
   it('需要登入', async () => {
     expect((await client().get('/api/classrooms')).status).toBe(401);
   });
+  it('匯入舊的 classroom.json(還有引擎、齒輪):自動拿掉停用的教具', async () => {
+    const base = (await A.post('/api/classrooms', {})).data.classroom.config;
+    const r = await A.post('/api/classrooms', { config: { ...base, aids: ['wiper', 'engine', 'gears', 'clock'] } });
+    expect(r.status).toBe(201);
+    expect(r.data.classroom.config.aids).toEqual(['wiper', 'clock']);
+  });
   it('建立(複製預設教室):6 碼教室代碼、版本 1;列表與讀取', async () => {
     const r = await A.post('/api/classrooms', {});
     expect(r.status).toBe(201);
     const c = r.data.classroom;
     expect(c.id).toMatch(/^cls_/); expect(c.code).toMatch(/^[A-HJ-KM-NP-Z2-9]{6}$/); expect(c.configVersion).toBe(1);
-    expect(c.config.aids).toHaveLength(7);
+    expect(c.config.aids).toHaveLength(5);
     expect((await A.get('/api/classrooms')).data.classrooms.map(x => x.id)).toContain(c.id);
-    expect((await A.get(`/api/classrooms/${c.id}`)).data.classroom.config.boardPages).toHaveLength(7);
+    expect((await A.get(`/api/classrooms/${c.id}`)).data.classroom.config.boardPages).toHaveLength(5);
   });
   it('儲存:驗證錯誤回 400 + 錯誤清單;成功版本 + 1;舊版本 409', async () => {
     const c = (await A.post('/api/classrooms', {})).data.classroom;
     const bad = await A.put(`/api/classrooms/${c.id}`, { config: { ...c.config, aids: ['rocket'] } });
     expect(bad.status).toBe(400); expect(bad.data.errors.map(e => e.path)).toContain('aids[0]');
-    const cfg = { ...c.config, title: '四連桿與雨刷', aids: ['wiper', 'engine'] };
+    const cfg = { ...c.config, title: '四連桿與雨刷', aids: ['wiper', 'clock'] };
     const ok = await A.put(`/api/classrooms/${c.id}`, { config: cfg, version: 1 });
     expect(ok.status).toBe(200); expect(ok.data.classroom.configVersion).toBe(2); expect(ok.data.classroom.title).toBe('四連桿與雨刷');
     expect((await A.put(`/api/classrooms/${c.id}`, { config: cfg, version: 1 })).status).toBe(409);
-    expect((await A.get(`/api/classrooms/${c.id}`)).data.classroom.config.aids).toEqual(['wiper', 'engine']);
+    expect((await A.get(`/api/classrooms/${c.id}`)).data.classroom.config.aids).toEqual(['wiper', 'clock']);
   });
   it('櫃子只能放已核准的作品', async () => {
     const c = (await A.post('/api/classrooms', {})).data.classroom;

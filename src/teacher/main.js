@@ -5,10 +5,9 @@ import { BADGES } from '../teach/missions.js';
 import { api, esc, downloadJson, STYLE } from './common.js';
 import { preview, author } from './worksUi.js';
 import { editClassroom, EDITOR_STYLE } from './editor.js';
+import { customAidsView, fetchCustomAids, aidName } from './customAidsUi.js';
+import { customScenesView, fetchCustomScenes, sceneName } from './customScenesUi.js';
 
-const AID_NAMES = { wiper: '雨刷', engine: '引擎', gears: '齒輪', bike: '腳踏車', clock: '時鐘', driver: '電動起子', crusher: '壓罐機(彩蛋)' };
-// 各教具的預設步驟(和 src/aids/*.js 的 defaultStage 一致):雨刷 1 = 機構(曲柄能轉)、齒輪 3 = 取捨(能換齒輪、吊重物)。送 0 會把雨刷鎖死、齒輪不能換。
-const AID_DEFAULT_STAGE = { wiper: 1, gears: 3 };
 const MODE_NAMES = { free: '自由探索', follow: '全班跟隨', pause: '暫停(請看老師)' };
 const BADGE = Object.fromEntries(BADGES.map(b => [b.id, b]));
 const VIEW_NAMES = { seat: '回到座位', board: '到黑板前', gallery: '到作品櫃前' };
@@ -58,7 +57,7 @@ function loginView(mode = 'login', msg = '') {
 
 // ---------------- 我的教室 ----------------
 async function home(msg = '') {
-  const r = await api('GET', '/api/classrooms');
+  const [r, scenes] = await Promise.all([api('GET', '/api/classrooms'), fetchCustomScenes()]);
   if (r.status === 401) return loginView();
   const list = r.data.classrooms;
   app.innerHTML = `
@@ -67,6 +66,8 @@ async function home(msg = '') {
     <div class="row">
       <button class="primary" id="create" ${list.length >= r.data.max ? 'disabled' : ''}>建立教室</button>
       <button id="library">作品庫</button>
+      <button id="customAids">自訂教具</button>
+      <button id="customScenes">自訂場景</button>
       <label class="button">匯入 classroom.json<input type="file" id="import" accept=".json,application/json" hidden></label>
       <span class="hint">${list.length} / ${r.data.max} 間</span>
     </div>
@@ -76,7 +77,7 @@ async function home(msg = '') {
       <div class="card classroom" data-id="${esc(c.id)}">
         <h2>${esc(c.title)}</h2>
         <div class="code" title="教室代碼(給學生輸入)">${esc(c.code)}</div>
-        <p class="hint">場景:${esc(c.scene)} · 第 ${c.configVersion} 版 · ${new Date(c.updatedAt).toLocaleString('zh-TW')}</p>
+        <p class="hint">場景:${esc(sceneName(c.scene, scenes))} · 第 ${c.configVersion} 版 · ${new Date(c.updatedAt).toLocaleString('zh-TW')}</p>
         <div class="row">
           <button class="primary" data-act="live">上課</button>
           <button data-act="edit">編輯</button>
@@ -86,7 +87,7 @@ async function home(msg = '') {
           <button data-act="code">換代碼</button>
           <button class="danger" data-act="delete">刪除</button>
         </div>
-      </div>`).join('') || '<p class="hint">還沒有教室。按「建立教室」會複製一份預設教室(七個教具、每個教具一頁黑板)。</p>'}
+      </div>`).join('') || '<p class="hint">還沒有教室。按「建立教室」會複製一份預設教室(五個示範教具、每個教具一頁黑板)。</p>'}
     </div>`;
   const err = m => (app.querySelector('#err').textContent = m);
   app.querySelector('#logout').onclick = async () => { await api('POST', '/api/auth/logout'); me = null; loginView(); };
@@ -100,6 +101,8 @@ async function home(msg = '') {
   };
   pendingSection();
   app.querySelector('#library').onclick = () => worksLibrary();
+  app.querySelector('#customAids').onclick = () => customAidsView(app, { onBack: m => home(m) });
+  app.querySelector('#customScenes').onclick = () => customScenesView(app, { onBack: m => home(m) });
   for (const card of app.querySelectorAll('.classroom')) {
     const id = card.dataset.id, c = list.find(x => x.id === id);
     card.onclick = async e => {
@@ -117,7 +120,7 @@ async function home(msg = '') {
 
 // ---------------- 上課控場 ----------------
 async function live(id) {
-  const [r, wr] = await Promise.all([api('GET', `/api/classrooms/${id}`), api('GET', '/api/works?status=approved')]);
+  const [r, wr, customs] = await Promise.all([api('GET', `/api/classrooms/${id}`), api('GET', '/api/works?status=approved'), fetchCustomAids()]);
   if (!r.ok) return home(r.data.message);
   const room = r.data.classroom, cfg = room.config;
   const works = new Map((wr.data.works ?? []).map(w => [w.id, w]));
@@ -163,7 +166,7 @@ async function live(id) {
       <section class="card"><h3>站位(全員傳送)</h3><div class="row">${Object.entries(VIEW_NAMES).map(([v, n]) => `<button data-view="${v}" class="${s.viewpoint === v ? 'active' : ''}">${n}</button>`).join('')}
         <span class="grow"></span><button id="recenter">全員重新定位</button></div></section>
       <section class="card"><h3>中央桌</h3>
-        <div class="row">${cfg.aids.map(a => `<button data-aid="${a}" class="${t.kind === 'aid' && t.aid === a ? 'active' : ''}">${AID_NAMES[a] ?? a}</button>`).join('')}
+        <div class="row">${cfg.aids.map(a => `<button data-aid="${a}" class="${t.kind === 'aid' && t.aid === a ? 'active' : ''}">${esc(aidName(a, customs))}</button>`).join('')}
           <button data-empty class="${t.kind === 'empty' ? 'active' : ''}">空桌</button></div>
         ${(cfg.showcase ?? []).length ? `<h3 style="margin-top:10px">展示組</h3><div class="row">${cfg.showcase.map((g, i) => `<button data-show="${i}" class="${t.kind === 'works' && t.works.join() === g.join() ? 'active' : ''}" title="${esc(g.map(w => works.get(w)?.title ?? w).join('、'))}">展示組 ${i + 1} ${g.map(thumb).join('')}</button>`).join('')}</div>` : ''}
         <h3 style="margin-top:10px">選作品放上中央桌(最多 4 件)</h3>
@@ -183,14 +186,14 @@ async function live(id) {
       <section class="card"><h3>名冊</h3>
         <table><thead><tr><th>座號</th><th>名字</th><th>狀態</th><th>教具</th><th>徽章</th><th></th></tr></thead><tbody>
         ${fullRoster().map(x => `<tr><td>${x.seat ?? '—'}</td><td>${esc(x.name)}</td><td><span class="dot ${x.online ? 'on' : 'off'}"></span>${x.online ? '上線' : x.absent ? '還沒進來' : '離線'}</td>
-          <td>${AID_NAMES[x.aid] ?? ''}</td><td>${x.badges.map(b => `<span class="coin" title="${esc(BADGE[b]?.name ?? b)}">${esc(BADGE[b]?.icon ?? '★')}</span>`).join('')}</td>
+          <td>${x.aid ? esc(aidName(x.aid, customs)) : ''}</td><td>${x.badges.filter(b => BADGE[b]).map(b => `<span class="coin" title="${esc(BADGE[b]?.name ?? b)}">${esc(BADGE[b]?.icon ?? '★')}</span>`).join('')}</td>
           <td>${x.seat && !x.absent ? `<button class="small" data-kick="${x.seat}">移出</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="6" class="hint">還沒有學生進來。學生在起始頁輸入教室代碼 ' + esc(room.code) + '。</td></tr>'}
         </tbody></table></section>`}`;
     app.querySelector('#back').onclick = () => { closedByUs = true; clearInterval(ping); ws?.close(); home(); };
     if (!s) return;
     app.querySelectorAll('[data-mode]').forEach(b => (b.onclick = () => cmd({ mode: b.dataset.mode })));
     app.querySelectorAll('[data-view]').forEach(b => (b.onclick = () => cmd({ viewpoint: b.dataset.view })));
-    app.querySelectorAll('[data-aid]').forEach(b => (b.onclick = () => cmd({ table: { kind: 'aid', aid: b.dataset.aid, stage: AID_DEFAULT_STAGE[b.dataset.aid] ?? 0 } })));
+    app.querySelectorAll('[data-aid]').forEach(b => (b.onclick = () => cmd({ table: { kind: 'aid', aid: b.dataset.aid, stage: 0 } })));
     app.querySelectorAll('[data-show]').forEach(b => (b.onclick = () => cmd({ table: { kind: 'works', works: cfg.showcase[Number(b.dataset.show)] } })));
     app.querySelectorAll('[data-pick]').forEach(b => (b.onclick = () => { const w = b.dataset.pick; pick = pick.includes(w) ? pick.filter(x => x !== w) : [...pick, w].slice(-4); render(); }));
     app.querySelector('[data-putworks]')?.addEventListener('click', () => { cmd({ table: { kind: 'works', works: pick } }); pick = []; });
@@ -242,12 +245,20 @@ async function quizResults(id) {
   const runs = rr.data.runs ?? [];
   app.innerHTML = `<header class="row"><button id="back">‹ 我的教室</button><h1>測驗結果:${esc(cr.data.classroom.config.title)}</h1></header>
     ${runs.map(r => `<section class="card"><div class="row"><h3>${new Date(r.startedAt).toLocaleString('zh-TW')}</h3><span class="hint">${r.endedAt ? '' : '(未結束)'}</span><span class="grow"></span>
-      <a class="button" href="/api/quiz/${esc(r.id)}/export" download>匯出 CSV</a></div>
+      <a class="button" href="/api/quiz/${esc(r.id)}/export" download>匯出 CSV</a>
+      ${r.endedAt ? `<button class="danger" data-del-run="${esc(r.id)}">刪除</button>` : ''}</div>
       <p class="hint">${r.questions} 題 · ${r.participants} 人作答 · 平均 ${r.average ?? '—'} 分</p>
       <table><thead><tr><th>題目</th><th>作答</th><th>答對</th><th>答對率</th></tr></thead><tbody>
       ${r.perQuestion.map((q, i) => `<tr><td>${i + 1}. ${esc(q.q)}</td><td>${q.answered}</td><td>${q.correct}</td><td>${q.answered ? Math.round((q.correct / q.answered) * 100) + '%' : '—'}</td></tr>`).join('')}
       </tbody></table></section>`).join('') || '<p class="hint">還沒有測驗紀錄。</p>'}`;
   app.querySelector('#back').onclick = () => home();
+  app.querySelectorAll('[data-del-run]').forEach(b => (b.onclick = async () => {
+    const r = runs.find(x => x.id === b.dataset.delRun);
+    if (!confirm(`刪除 ${new Date(r.startedAt).toLocaleString('zh-TW')} 的測驗結果?所有學生的作答會一起刪除,無法復原。`)) return;
+    const x = await api('DELETE', `/api/quiz/${r.id}`);
+    if (!x.ok) return alert(x.data?.message ?? '刪除失敗');
+    quizResults(id);
+  }));
 }
 
 

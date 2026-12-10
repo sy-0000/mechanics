@@ -1,6 +1,6 @@
 // 教室設定的來源。P1:預設教室,或開發用 ?config=/路徑.json(同源靜態檔,驗證不過就退回預設)。
 // P6 起改成用教室代碼抓 /api/join/:code。
-import { validateClassroom } from '../net/classroomSchema.js';
+import { validateClassroom, migrateClassroom } from '../net/classroomSchema.js';
 import { SCENE_IDS } from '../scenes/registry.js';
 import DEFAULT_CLASSROOM from '../scenes/workshop/default-classroom.json';
 
@@ -11,7 +11,17 @@ export function isSafeConfigPath(p) {
   return typeof p === 'string' && /^\/(?!\/)[\w\-./]*\.json$/.test(p) && !p.includes('..');
 }
 
-const DEFAULT_ASSETS = '/files/boards/', DEFAULT_WORKS = '/files/works/';
+const DEFAULT_ASSETS = '/files/boards/', DEFAULT_WORKS = '/files/works/', DEFAULT_AIDS = '/files/aids/', DEFAULT_SCENES = '/files/scenes/';
+/** 開發用:設定檔資料夾的 scenes/(<id>/model.glb)。 */
+export const scenesBaseFor = path => path.replace(/[^/]*$/, '') + 'scenes/';
+/** 開發用:設定檔資料夾的 aids/(catalog.json + <id>/model.glb、rig.json)。 */
+export const aidsBaseFor = path => path.replace(/[^/]*$/, '') + 'aids/';
+/** 自訂教具資料(id → { id, title })。 */
+export function customAidMap(list) {
+  const m = new Map();
+  for (const a of Array.isArray(list) ? list : []) if (a && /^cus_[A-Za-z0-9]{1,32}$/.test(a.id) && typeof a.title === 'string') m.set(a.id, { id: a.id, title: a.title.slice(0, 16) });
+  return m;
+}
 /** 設定檔所在資料夾的 boards/(開發用範例:/samples/x.json → /samples/boards/)。 */
 export const assetBaseFor = path => path.replace(/[^/]*$/, '') + 'boards/';
 /** 開發用:設定檔資料夾的 works/(catalog.json + <id>/full.glb …)。P6 起作品資料由 /api/join 提供。 */
@@ -26,13 +36,13 @@ export function catalogMap(list) {
 
 /** 驗證後回傳 { config, source, errors, assetBase, worksBase, works }。任何失敗都退回預設教室,畫面一定能起來。 */
 export async function loadClassroomConfig({ path, fetchImpl = globalThis.fetch } = {}) {
-  const fallback = errors => ({ config: DEFAULT_CLASSROOM, source: 'default', errors, assetBase: DEFAULT_ASSETS, worksBase: DEFAULT_WORKS, works: new Map() });
+  const fallback = errors => ({ config: DEFAULT_CLASSROOM, source: 'default', errors, assetBase: DEFAULT_ASSETS, worksBase: DEFAULT_WORKS, works: new Map(), aidsBase: DEFAULT_AIDS, customAids: new Map(), scenesBase: DEFAULT_SCENES });
   if (!path) return fallback([]);
   if (!isSafeConfigPath(path)) return fallback([{ path: '', msg: `不接受的設定路徑:${path}` }]);
   try {
     const res = await fetchImpl(path);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const cfg = await res.json();
+    const cfg = migrateClassroom(await res.json());
     const v = validateClassroom(cfg, { scenes: SCENE_IDS });
     if (!v.ok) return fallback(v.errors);
     const worksBase = worksBaseFor(path);
@@ -40,7 +50,12 @@ export async function loadClassroomConfig({ path, fetchImpl = globalThis.fetch }
     if ((cfg.cabinet?.length ?? 0) + (cfg.showcase?.length ?? 0) > 0) {
       try { const r = await fetchImpl(`${worksBase}catalog.json`); if (r.ok) works = catalogMap(await r.json()); } catch { /* 沒有作品資料:櫃子顯示裝飾作品 */ }
     }
-    return { config: cfg, source: path, errors: [], assetBase: assetBaseFor(path), worksBase, works };
+    const aidsBase = aidsBaseFor(path);
+    let customAids = new Map();
+    if (cfg.aids.some(a => a.startsWith('cus_'))) {
+      try { const r = await fetchImpl(`${aidsBase}catalog.json`); if (r.ok) customAids = customAidMap(await r.json()); } catch { /* 沒有資料:選單不顯示自訂教具 */ }
+    }
+    return { config: cfg, source: path, errors: [], assetBase: assetBaseFor(path), worksBase, works, aidsBase, customAids, scenesBase: scenesBaseFor(path) };
   } catch (e) {
     return fallback([{ path: '', msg: `讀取失敗:${e.message}` }]);
   }
@@ -63,12 +78,13 @@ export async function joinClassroom(code, { fetchImpl = globalThis.fetch } = {})
   let res, data;
   try { res = await fetchImpl(`/api/join/${c}`); data = await res.json(); } catch { return { ok: false, status: 0, message: '連不上伺服器,請檢查網路' }; }
   if (!res.ok) return { ok: false, status: res.status, message: data?.message ?? (res.status === 404 ? '找不到這個教室代碼' : '暫時無法進入教室') };
+  data.config = migrateClassroom(data.config);
   const v = validateClassroom(data.config, { scenes: SCENE_IDS });
   if (!v.ok) return { ok: false, status: 422, message: '教室設定有問題,請告訴老師', errors: v.errors };
   return { ok: true, status: 200, joined: {
     config: data.config, source: 'join', classroom: data.classroom, errors: [],
     assetBase: data.assetBase ?? DEFAULT_ASSETS, worksBase: data.worksBase ?? DEFAULT_WORKS,
-    works: catalogMap(data.works), onlineSeats: Array.isArray(data.onlineSeats) ? data.onlineSeats : [],
+    works: catalogMap(data.works), aidsBase: data.aidsBase ?? DEFAULT_AIDS, customAids: customAidMap(data.customAids), scenesBase: data.scenesBase ?? DEFAULT_SCENES, onlineSeats: Array.isArray(data.onlineSeats) ? data.onlineSeats : [],
   } };
 }
 

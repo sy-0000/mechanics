@@ -1,334 +1,230 @@
-// 教具一 雨刷(四連桿,曲柄搖桿)。
-// 機構在 XY 直立面上(面向學生 +Z)。O4(搖桿軸、雨刷臂軸)固定;O2(曲柄軸 + 馬達)在機架滑軌上,隨機架長 d 左右移動。
-// 四根桿各一個旋鈕(1 cm 一格)。擋風玻璃先立在旁邊,學生把它插進雨刷前方的卡槽才開始刷。
+// 示範一 雨刷(四連桿,曲柄搖桿)。
+// 一面固定的擋風玻璃(布滿水滴),前面是可以移動的雨刷機構:
+//   - 一個按鈕:馬達開 / 關,曲柄轉圈 → 連桿 → 搖桿帶著雨刷臂來回擺。
+//   - 兩個滑桿:底座的滑塊左右移、立柱上的把手上下移,把雨刷對準玻璃還沒擦到的地方。
+//   - 刷片掃過的水滴會被擦掉;整面玻璃擦乾淨 → 徽章。「下雨」按鈕重新灑水。
+// 桿長固定(預設尺寸,曲柄搖桿),整組機構放大 K 倍。
 import * as THREE from 'three';
 import { getKit, geo, SEM, N, codePlate } from './kit.js';
-import { createKnob } from './parts.js';
-import {
-  DEG, solve, classify, assemblable, rockerLimits, searchWiperDefault, TYPE_NAMES,
-} from '../kinematics/fourBar.js';
+import { createButton, createDisplay } from './parts.js';
+import { DEG, solve, rockerLimits, searchWiperDefault } from '../kinematics/fourBar.js';
 import { THRESHOLDS } from '../teach/thresholds.js';
 import { sfx, motorStart, motorStop, motorSet } from '../audio/sfx.js';
 
 const T = THRESHOLDS.wiper;
 const CM = 0.01;
-const PIV = 0.135;          // 軸心高度(桌面上)
-const O4X = 0.075;          // 搖桿軸 x
-const Z0 = -0.09;           // 機構面(最後一層桿件)
-const ZG = 0.02;            // 玻璃面
-const ARM = 0.155, BLADE_IN = 0.06; // 雨刷臂長、刷片內緣
-const GLASS = { narrow: { w: 0.25, h: 0.18 }, wide: { w: 0.34, h: 0.18 } };
+const K = 1.5;                                   // 機構放大倍率
+const ARM = 0.155, BLADE_IN = 0.06;              // 雨刷臂長、刷片內緣(未放大)
+/** 玻璃(教具座標,公尺):直立在底座後方。 */
+export const GLASS = { x0: -0.19, x1: 0.23, y0: 0.2, y1: 0.42, z: -0.16 };
+/** 雨刷軸心(搖桿軸)可以移動的範圍:在這個範圍內,玻璃上每一點都刷得到(見 tests/wiper.test.js)。 */
+export const PIVOT_RANGE = { x: [-0.06, 0.3], y: [0.04, 0.24] };
+const ZA = GLASS.z + 0.022;                      // 雨刷臂所在的平面(玻璃前面)
+const SPEED = 2.2;                               // 馬達轉速(rad/s)
 
-// 預設尺寸:依條件搜尋;找不到就用提示詞給的備案
+// 預設尺寸:依條件搜尋;找不到就用備案
 export const WIPER_DIMS = searchWiperDefault(T) ?? { ...T.fallback };
 const LIM0 = rockerLimits(WIPER_DIMS.d, WIPER_DIMS.a, WIPER_DIMS.b, WIPER_DIMS.c);
-/** 雨刷臂相對搖桿的安裝角:讓預設尺寸的擺動範圍置中在正上方。 */
+/** 雨刷臂相對搖桿的安裝角:讓擺動範圍置中在正上方。 */
 export const ARM_OFFSET = 90 * DEG - (LIM0.theta41 + LIM0.theta42) / 2;
+/** 雨刷臂的擺動範圍(弧度,0 = 水平向右)。 */
+export const SWEEP = [Math.min(LIM0.theta41, LIM0.theta42) + ARM_OFFSET, Math.max(LIM0.theta41, LIM0.theta42) + ARM_OFFSET];
+export const BLADE = [BLADE_IN * K, ARM * K];   // 刷片在玻璃上掃過的半徑範圍(公尺)
+
+/** 水滴位置(玻璃座標 0–1,固定亂數):格點加抖動,整面都有。 */
+export function makeDrops(cols = 16, rows = 8) {
+  let seed = 13; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const out = [];
+  for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
+    out.push({ u: (i + 0.15 + rnd() * 0.7) / cols, v: (j + 0.15 + rnd() * 0.7) / rows, r: 4 + rnd() * 7, s: rnd() });
+  }
+  return out;
+}
 
 export async function createAid(ctx) {
   const kit = getKit();
   const root = new THREE.Group();
-  const _q = new THREE.Quaternion();
-  const S = {
-    ...WIPER_DIMS, theta: 200 * DEG, stage: 1, motor: false,
-    glass: null, sweep: null, motorUsed: false, lastMove: -1, jamT: 0, shake: 0,
-  };
+  const { d, a, b, c } = WIPER_DIMS;
+  const S = { theta: 200 * DEG, motor: false, px: 0.05, py: 0.12, prevArm: null, wiped: 0, lastMove: -1, redraw: 0 };
+  const drops = makeDrops();
+  const GW = GLASS.x1 - GLASS.x0, GH = GLASS.y1 - GLASS.y0;
+  drops.forEach(p => { p.x = GLASS.x0 + p.u * GW; p.y = GLASS.y0 + p.v * GH; p.wiped = false; });
 
-  // ---------------- 靜態機架(木塊、滑軌、卡槽、旋鈕底座)----------------
+  // ---------------- 靜態:底座、玻璃框、滑軌 ----------------
   const st = kit.body('wiperFrame');
-  const railX0 = O4X - 0.215, railX1 = O4X + 0.035;
-  st.add(geo.box(railX1 - railX0, 0.03, 0.022), { color: SEM.frame, sw: 'wood', pos: [(railX0 + railX1) / 2, PIV, Z0 - 0.03] });          // 滑軌木條
-  st.add(geo.box(railX1 - railX0 - 0.02, 0.008, 0.006, 0.002), { color: N.black, sw: 'rubber', pos: [(railX0 + railX1) / 2, PIV, Z0 - 0.0185] }); // 滑槽
-  for (const px of [railX0 + 0.03, O4X]) st.add(geo.box(0.034, PIV - 0.015, 0.03), { color: SEM.frame, sw: 'wood', pos: [px, (PIV - 0.015) / 2, Z0 - 0.03] });
-  st.add(geo.box(0.36, 0.022, 0.12), { color: SEM.frame, sw: 'wood', pos: [O4X - 0.09, 0.011, Z0 - 0.02] });                             // 底座木塊
-  // 卡槽:雨刷前方的木條(上面一道溝)+ 兩支立柱
-  const slotY = PIV - 0.03, slotW = 0.42;
-  st.add(geo.box(slotW, 0.012, 0.022), { color: SEM.frame, sw: 'wood', pos: [O4X, slotY - 0.006, ZG] });
-  st.add(geo.box(slotW - 0.02, 0.003, 0.007, 0.001), { color: N.black, sw: 'rubber', pos: [O4X, slotY + 0.0003, ZG] });
-  for (const sx of [-1, 1]) st.add(geo.box(0.018, slotY - 0.012, 0.022), { color: SEM.frame, sw: 'wood', pos: [O4X + sx * (slotW / 2 - 0.009), (slotY - 0.012) / 2, ZG] });
-  // 搖桿軸承座 + 軸
-  st.add(geo.cylZ(0.016, 0.02, 24), { color: N.steelDark, sw: 'steel', pos: [O4X, PIV, Z0 - 0.012] });
-  st.add(geo.cylZ(0.0045, ZG - Z0 - 0.002, 16), { color: N.steel, sw: 'steel', pos: [O4X, PIV, (ZG + Z0) / 2 - 0.004] });
-  // 代號銅牌:機架 d
-  const pd = codePlate('d', 'white'); st.add(pd.geo, { ...pd, pos: [O4X - 0.17, PIV - 0.025, Z0 - 0.0185] });
-  // 玻璃架(放還沒插上的玻璃)
-  st.add(geo.box(0.1, 0.012, 0.2), { color: SEM.frame, sw: 'wood', pos: [0.325, 0.006, -0.02] });
+  st.add(geo.box(0.72, 0.025, 0.36), { color: SEM.frame, sw: 'wood', pos: [0.02, 0.0125, -0.05] });                       // 底座
+  for (const x of [GLASS.x0 - 0.012, GLASS.x1 + 0.012]) st.add(geo.box(0.022, GLASS.y1 + 0.012 - 0.025, 0.026), { color: SEM.frame, sw: 'wood', pos: [x, (GLASS.y1 + 0.012 + 0.025) / 2, GLASS.z] }); // 玻璃立柱
+  st.add(geo.box(GW + 0.046, 0.016, 0.026), { color: SEM.frame, sw: 'wood', pos: [(GLASS.x0 + GLASS.x1) / 2, GLASS.y1 + 0.006, GLASS.z] });   // 上框
+  st.add(geo.box(GW + 0.046, 0.016, 0.026), { color: SEM.frame, sw: 'wood', pos: [(GLASS.x0 + GLASS.x1) / 2, GLASS.y0 - 0.006, GLASS.z] });   // 下框
+  const RAIL_Z = ZA + 0.12;                                                                                                   // 左右滑軌(底座上)
+  st.add(geo.box(0.62, 0.012, 0.03), { color: N.steelDark, sw: 'steel', pos: [0.02, 0.031, RAIL_Z] });
+  st.add(geo.box(0.6, 0.004, 0.008, 0.001), { color: N.black, sw: 'rubber', pos: [0.02, 0.038, RAIL_Z] });
+  // 按鈕座 + 代號牌
+  const pGo = codePlate('開 / 關', 'orange', { w: 0.05, h: 0.016, px: 144 }), pRain = codePlate('下雨', 'blue', { w: 0.04, h: 0.016, px: 112 });
+  st.add(pGo.geo, { ...pGo, pos: [0.26, 0.026, 0.1], rot: [-Math.PI / 2, 0, 0] });
+  st.add(pRain.geo, { ...pRain, pos: [0.34, 0.026, 0.1], rot: [-Math.PI / 2, 0, 0] });
+  const pX = codePlate('← 左右 →', 'white', { w: 0.06, h: 0.016, px: 176 });
+  st.add(pX.geo, { ...pX, pos: [-0.2, 0.026, RAIL_Z + 0.03], rot: [-Math.PI / 2, 0, 0] });
+  root.add(st.build());
 
-  // 四個旋鈕(機架 d、曲柄 a、連桿 b、搖桿 c)
-  const knobs = {};
-  const knobDefs = [
-    ['d', '機架', SEM.frame, 'white', -0.24], ['a', '曲柄', SEM.input, 'orange', -0.1],
-    ['b', '連桿', SEM.coupler, 'yellow', 0.04], ['c', '搖桿', SEM.output, 'green', 0.18],
-  ];
-  for (const [k, label, color, chalk, x] of knobDefs) {
-    knobs[k] = createKnob({
-      label, symbol: k, chalk, color, value: S[k], min: T.ranges[k][0], max: T.ranges[k][1], ctx,
-      canSet: v => { const D = { ...S, [k]: v }; return assemblable(D.d, D.a, D.b, D.c); },   // 裝不起來就卡住
-      onChange: v => { S[k] = v; relink(); },
-    }, st, [x, 0, 0.215]);
-    root.add(knobs[k].group);
+  // 玻璃(canvas 貼圖畫水滴)
+  const cvs = document.createElement('canvas'); cvs.width = 768; cvs.height = Math.round(768 * GH / GW);
+  const gtex = new THREE.CanvasTexture(cvs); gtex.colorSpace = THREE.SRGBColorSpace;
+  const glassMat = new THREE.MeshStandardMaterial({ map: gtex, transparent: true, roughness: 0.08, metalness: 0, depthWrite: false, side: THREE.DoubleSide });
+  const glass = new THREE.Mesh(new THREE.PlaneGeometry(GW, GH), glassMat);
+  glass.position.set((GLASS.x0 + GLASS.x1) / 2, (GLASS.y0 + GLASS.y1) / 2, GLASS.z);
+  root.add(glass);
+  function drawGlass() {
+    const g = cvs.getContext('2d'), W = cvs.width, H = cvs.height;
+    g.clearRect(0, 0, W, H);
+    g.fillStyle = 'rgba(205,224,232,0.2)'; g.fillRect(0, 0, W, H);
+    for (const p of drops) {
+      if (p.wiped) continue;
+      const x = p.u * W, y = (1 - p.v) * H;
+      g.fillStyle = `rgba(232,242,246,${0.4 + p.s * 0.3})`; g.beginPath(); g.ellipse(x, y, p.r, p.r * 1.15, 0, 0, 7); g.fill();
+      g.fillStyle = 'rgba(110,130,140,0.4)'; g.beginPath(); g.arc(x + p.r * 0.25, y + p.r * 0.35, p.r * 0.55, 0, 7); g.fill();
+      g.fillStyle = 'rgba(255,255,255,0.85)'; g.beginPath(); g.arc(x - p.r * 0.3, y - p.r * 0.35, p.r * 0.25, 0, 7); g.fill();
+    }
+    g.strokeStyle = 'rgba(255,255,255,0.5)'; g.lineWidth = 4; g.strokeRect(2, 2, W - 4, H - 4);
+    gtex.needsUpdate = true;
   }
-  const frameMesh = st.build(); root.add(frameMesh);
+  drawGlass();
 
-  // ---------------- 會動的零件 ----------------
-  const mech = new THREE.Group(); root.add(mech);
-  // 曲柄滑座 + 馬達(跟著 O2 移動)
-  const carriage = new THREE.Group(); mech.add(carriage);
-  const cb = kit.body('carriage');
-  cb.add(geo.box(0.05, 0.05, 0.026), { color: SEM.frame, sw: 'wood', pos: [0, 0, Z0 - 0.03] });
-  cb.add(geo.cylZ(0.024, 0.05, 28), { color: SEM.input, sw: 'paint', pos: [0, 0, Z0 - 0.068] });          // 馬達(銅橘)
-  cb.add(geo.cylZ(0.025, 0.006, 28), { color: N.steelDark, sw: 'steel', pos: [0, 0, Z0 - 0.042] });
-  cb.add(geo.cylZ(0.016, 0.02, 24), { color: N.steelDark, sw: 'steel', pos: [0, 0, Z0 - 0.012] });
-  carriage.add(cb.build());
-  const motorHit = carriage.children[0];
-  motorHit.userData.touchable = { onTouch: () => { if (S.stage === 2) setMotor(!S.motor); else { sfx.jam(); } } };
+  // ---------------- 會動的機構(放大 K 倍;原點 = 搖桿軸 O4)----------------
+  const mech = new THREE.Group(); mech.scale.setScalar(K); root.add(mech);
+  const O2x = -d * CM;
+  // 機架桿(O2–O4)+ 兩個軸承座
+  const fb = kit.body('wiperBar');
+  fb.add(geo.box(d * CM + 0.03, 0.022, 0.006), { color: SEM.frame, sw: 'wood', pos: [O2x / 2, 0, -0.01] });
+  for (const x of [O2x, 0]) fb.add(geo.cylZ(0.014, 0.012, 24), { color: N.steelDark, sw: 'steel', pos: [x, 0, -0.004] });
+  const pd = codePlate('機架', 'white', { w: 0.036, h: 0.014, px: 112 }); fb.add(pd.geo, { ...pd, pos: [O2x / 2, 0, -0.0068] });
+  mech.add(fb.build());
+  // 馬達(銅橘,在曲柄軸前面)
+  const mb = kit.body('wiperMotor');
+  mb.add(geo.cylZ(0.022, 0.045, 28), { color: SEM.input, sw: 'paint', pos: [O2x, 0, 0.058] });
+  mb.add(geo.cylZ(0.023, 0.005, 28), { color: N.steelDark, sw: 'steel', pos: [O2x, 0, 0.034] });
+  mech.add(mb.build());
 
   const crank = new THREE.Group(), coupler = new THREE.Group(), rocker = new THREE.Group(), arm = new THREE.Group();
-  carriage.add(crank);
-  mech.add(coupler, rocker, arm);
-  rocker.position.set(O4X, PIV, Z0 + 0.016);
-  arm.position.set(O4X, PIV, ZG - 0.012);
-  crank.position.z = Z0 + 0.0;
-  coupler.position.z = Z0 + 0.008;
-  let crankMesh, couplerMesh, rockerMesh;
-  const plates = { a: codePlate('a', 'orange'), b: codePlate('b', 'yellow'), c: codePlate('c', 'green'), th: codePlate('θ', 'blue', { w: 0.026 }) };
-  function buildLinks() {
-    for (const m of [crankMesh, couplerMesh, rockerMesh]) if (m) { m.parent.remove(m); m.geometry.dispose(); }
-    const W = 0.018, Tk = 0.006;
-    const c1 = kit.body('crank');
-    c1.add(geo.bar(S.a * CM, W + 0.002, Tk), { color: SEM.input, sw: 'paint' });
-    c1.add(geo.cylZ(0.006, 0.03, 16), { color: SEM.input, sw: 'paint', pos: [S.a * CM, 0, 0.02] });           // 把手
-    c1.add(geo.cylZ(0.008, 0.012, 20), { color: N.cream, sw: 'plain', pos: [S.a * CM, 0, 0.038] });
-    c1.add(plates.a.geo, { ...plates.a, pos: [S.a * CM * 0.5, 0, 0.0035] });
-    crankMesh = c1.build(); crank.add(crankMesh);
-    crankMesh.userData.grabbable = crankGrab; crankMesh.userData.grabPoint = new THREE.Vector3(S.a * CM, 0, 0.03);
-    const c2 = kit.body('coupler');
-    c2.add(geo.bar(S.b * CM, W, Tk), { color: SEM.coupler, sw: 'paint' });
-    c2.add(plates.b.geo, { ...plates.b, pos: [S.b * CM * 0.5, 0, 0.0035] });
-    couplerMesh = c2.build(); coupler.add(couplerMesh);
-    const c3 = kit.body('rocker');
-    c3.add(geo.bar(S.c * CM, W, Tk), { color: SEM.output, sw: 'paint' });
-    c3.add(plates.c.geo, { ...plates.c, pos: [S.c * CM * 0.5, 0, 0.0035] });
-    rockerMesh = c3.build(); rocker.add(rockerMesh);
-  }
-  // 雨刷臂 + 刷片(綠 + 黑橡膠)
+  crank.position.set(O2x, 0, 0.024); coupler.position.z = 0.016; rocker.position.z = 0.008;
+  mech.add(crank, coupler, rocker, arm);
+  const W = 0.018, Tk = 0.006;
+  const c1 = kit.body('crank');
+  c1.add(geo.bar(a * CM, W + 0.002, Tk), { color: SEM.input, sw: 'paint' });
+  const pa = codePlate('曲柄', 'orange', { w: 0.03, h: 0.012, px: 96 }); c1.add(pa.geo, { ...pa, pos: [a * CM * 0.5, 0, 0.0035] });
+  crank.add(c1.build());
+  const c2 = kit.body('coupler');
+  c2.add(geo.bar(b * CM, W, Tk), { color: SEM.coupler, sw: 'paint' });
+  const pb = codePlate('連桿', 'yellow', { w: 0.03, h: 0.012, px: 96 }); c2.add(pb.geo, { ...pb, pos: [b * CM * 0.5, 0, 0.0035] });
+  coupler.add(c2.build());
+  const c3 = kit.body('rocker');
+  c3.add(geo.bar(c * CM, W, Tk), { color: SEM.output, sw: 'paint' });
+  const pc = codePlate('搖桿', 'green', { w: 0.03, h: 0.012, px: 96 }); c3.add(pc.geo, { ...pc, pos: [c * CM * 0.5, 0, 0.0035] });
+  rocker.add(c3.build());
   const ab = kit.body('wiperArm');
   ab.add(geo.cylZ(0.011, 0.012, 24), { color: SEM.output, sw: 'paint' });
   ab.add(geo.box(ARM, 0.009, 0.006, 0.002), { color: SEM.output, sw: 'paint', pos: [ARM / 2, 0, 0] });
-  ab.add(geo.box(ARM - BLADE_IN + 0.004, 0.006, 0.01, 0.002), { color: N.rubber, sw: 'rubber', pos: [(ARM + BLADE_IN) / 2, 0, 0.007] });
+  ab.add(geo.box(ARM - BLADE_IN + 0.004, 0.006, 0.01, 0.002), { color: N.rubber, sw: 'rubber', pos: [(ARM + BLADE_IN) / 2, 0, -0.006] });
   arm.add(ab.build());
-  // 銷(O2、A、B、O4)與結構步驟的鎖死螺栓(六角頭)
   const pinB = kit.body('pin');
   pinB.add(geo.cylZ(0.0058, 0.006, 18), { color: N.steel, sw: 'steel' });
   pinB.add(geo.cylZ(0.0035, 0.03, 12), { color: N.steel, sw: 'steel', pos: [0, 0, -0.012] });
   const pins = pinB.instanced(4); mech.add(pins);
-  const boltB = kit.body('bolt');
-  boltB.add(new THREE.CylinderGeometry(0.0085, 0.0085, 0.007, 6).rotateX(Math.PI / 2), { color: N.steelDark, sw: 'steel' });
-  boltB.add(geo.cylZ(0.011, 0.0015, 20), { color: N.steel, sw: 'steel', pos: [0, 0, -0.004] });
-  const bolts = boltB.instanced(4); bolts.visible = false; mech.add(bolts);
-  // θ 銅牌:釘在滑座前面(曲柄角)
-  const thb = kit.body('thetaPlate'); thb.add(plates.th.geo, { ...plates.th, pos: [0, -0.034, Z0 - 0.0165] });
-  carriage.add(thb.build({ cast: false }));
 
-  // ---------------- 擋風玻璃(兩片:一般、更寬)----------------
-  const glasses = {};
-  for (const kind of ['narrow', 'wide']) glasses[kind] = makeGlass(kind);
-  function makeGlass(kind) {
-    const { w, h } = GLASS[kind];
-    const cvs = document.createElement('canvas'); cvs.width = 512; cvs.height = Math.round(512 * h / w);
-    const tex = new THREE.CanvasTexture(cvs); tex.colorSpace = THREE.SRGBColorSpace;
-    const shape = new THREE.Shape(); const r = 0.018;
-    shape.moveTo(-w / 2 + r, 0); shape.lineTo(w / 2 - r, 0); shape.quadraticCurveTo(w / 2, 0, w / 2, r); shape.lineTo(w / 2, h - r);
-    shape.quadraticCurveTo(w / 2, h, w / 2 - r, h); shape.lineTo(-w / 2 + r, h); shape.quadraticCurveTo(-w / 2, h, -w / 2, h - r);
-    shape.lineTo(-w / 2, r); shape.quadraticCurveTo(-w / 2, 0, -w / 2 + r, 0);
-    const g = new THREE.ShapeGeometry(shape, 8);
-    // ShapeGeometry 的 uv = 座標,換成 0..1
-    const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) + w / 2) / w, uv.getY(i) / h);
-    const mat = new THREE.MeshStandardMaterial({ map: tex, transparent: true, roughness: 0.08, metalness: 0, side: THREE.DoubleSide, depthWrite: false, envMapIntensity: 1.2 });
-    const mesh = new THREE.Mesh(g, mat); mesh.renderOrder = 3; mesh.name = `glass-${kind}`;
-    // 水滴(固定亂數),目標區是一個環形扇形
-    let seed = kind === 'wide' ? 77 : 13; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-    const drops = Array.from({ length: kind === 'wide' ? 260 : 190 }, () => ({ x: rnd(), y: rnd(), r: 3 + rnd() * 7, s: rnd() }));
-    const target = kind === 'wide' ? T.glassWide : T.glassNarrow;
-    const G = { kind, w, h, mesh, tex, cvs, drops, target, home: kind === 'narrow' ? new THREE.Vector3(0.3, 0.012, 0.0) : new THREE.Vector3(0.345, 0.012, -0.03), inSlot: false };
-    G.draw = () => drawGlass(G);
-    G.draw();
-    mesh.userData.grabbable = {
-      type: 'carry',
-      onGrab: () => { G.dragging = true; if (G.inSlot) { G.inSlot = false; if (S.glass === kind) { S.glass = null; resetSweep(); } } },
-      onMove: p => { const l = root.worldToLocal(p.clone()); mesh.position.set(l.x, Math.max(0.012, l.y - h / 2), l.z); mesh.rotation.set(0, 0, 0); S.lastMove = performance.now(); },
-      onRelease: () => {
-        G.dragging = false;
-        const near = Math.hypot(mesh.position.x - O4X, mesh.position.z - ZG) < 0.13;
-        if (near) insert(kind); else goHome(G);
-      },
-      onClick: () => (G.inSlot ? goHome(G) : insert(kind)),
-    };
-    mesh.userData.grabPoint = new THREE.Vector3(0, h * 0.5, 0);
-    root.add(mesh);
-    goHome(G, true);
-    return G;
-  }
-  function goHome(G, instant) {
-    G.inSlot = false; if (S.glass === G.kind) { S.glass = null; resetSweep(); }
-    G.anim = { to: G.home.clone(), rot: new THREE.Euler(-0.28, -1.05, 0, 'YXZ'), t: instant ? 1 : 0, from: G.mesh.position.clone(), q0: G.mesh.quaternion.clone() };
-    if (instant) applyAnim(G, 1);
-  }
-  function insert(kind, instant = false) {
-    for (const k in glasses) if (k !== kind && glasses[k].inSlot) goHome(glasses[k]);
-    const G = glasses[kind];
-    G.inSlot = true; S.glass = kind; resetSweep();
-    G.anim = { to: new THREE.Vector3(O4X, PIV - 0.03 + 0.0005, ZG), rot: new THREE.Euler(0, 0, 0), t: 0, from: G.mesh.position.clone(), q0: G.mesh.quaternion.clone(), snap: true };
-    if (instant) applyAnim(G, 1);
-  }
-  function applyAnim(G, k) {
-    const a = G.anim, e = k * k * (3 - 2 * k);
-    G.mesh.position.lerpVectors(a.from, a.to, e);
-    if (!a.snap && k < 1) G.mesh.position.y += Math.sin(Math.PI * k) * 0.05;
-    _q.setFromEuler(a.rot); G.mesh.quaternion.slerpQuaternions(a.q0, _q, e);
-    if (k >= 1) { G.anim = null; if (a.snap) sfx.snap(); }
-  }
-  // 以擦過的角度範圍(環形扇形)畫出乾淨區域
-  function drawGlass(G) {
-    const g = G.cvs.getContext('2d'), W = G.cvs.width, H = G.cvs.height, px = W / G.w;
-    g.clearRect(0, 0, W, H);
-    g.fillStyle = 'rgba(210,226,232,0.16)'; g.fillRect(0, 0, W, H);
-    const pivot = { x: W / 2, y: H - 0.03 * px };                    // O4 在玻璃下緣上方 3 cm
-    const inWipe = (x, y) => {
-      if (!G.inSlot || !S.sweep) return false;
-      const dx = (x - pivot.x) / px, dy = (pivot.y - y) / px, r = Math.hypot(dx, dy), a = Math.atan2(dy, dx);
-      return r >= BLADE_IN - 0.004 && r <= ARM + 0.004 && a >= S.sweep[0] - 0.01 && a <= S.sweep[1] + 0.01;
-    };
-    for (const d of G.drops) {
-      const x = d.x * W, y = d.y * H;
-      if (inWipe(x, y)) continue;
-      g.fillStyle = `rgba(232,242,246,${0.35 + d.s * 0.3})`; g.beginPath(); g.ellipse(x, y, d.r, d.r * 1.15, 0, 0, 7); g.fill();
-      g.fillStyle = 'rgba(120,140,150,0.35)'; g.beginPath(); g.arc(x + d.r * 0.25, y + d.r * 0.35, d.r * 0.55, 0, 7); g.fill();
-      g.fillStyle = 'rgba(255,255,255,0.8)'; g.beginPath(); g.arc(x - d.r * 0.3, y - d.r * 0.35, d.r * 0.25, 0, 7); g.fill();
-    }
-    // 目標區的邊線(淡色虛線,不搶畫面)
-    const [a0, a1] = G.target.map(v => v * DEG);
-    g.strokeStyle = 'rgba(70,64,58,0.55)'; g.lineWidth = 2.5; g.setLineDash([9, 7]);
-    g.beginPath(); g.arc(pivot.x, pivot.y, ARM * px, -a1, -a0); g.arc(pivot.x, pivot.y, BLADE_IN * px, -a0, -a1, true); g.closePath(); g.stroke();
-    g.setLineDash([]);
-    // 玻璃邊框的細白邊
-    g.strokeStyle = 'rgba(255,255,255,0.5)'; g.lineWidth = 4; g.strokeRect(2, 2, W - 4, H - 4);
-    G.tex.needsUpdate = true;
-  }
-  function resetSweep() { S.sweep = null; S.motorUsed = S.motor; for (const k in glasses) glasses[k].draw?.(); }
-  function coverage() {
-    const G = S.glass && glasses[S.glass]; if (!G || !S.sweep) return 0;
-    const [t0, t1] = G.target.map(v => v * DEG);
-    return Math.max(0, Math.min(S.sweep[1], t1) - Math.max(S.sweep[0], t0)) / (t1 - t0);
-  }
+  // ---------------- 支架:底座滑塊 + 立柱(跟著左右移);上下把手(跟著上下移)----------------
+  const colOff = O2x * K / 2;                                     // 立柱在機架桿中點下方
+  const carriage = new THREE.Group(); root.add(carriage);
+  const sb = kit.body('wiperSlider');
+  sb.add(geo.box(0.06, 0.026, 0.05), { color: N.steelDark, sw: 'steel', pos: [0, 0.044, RAIL_Z] });           // 底座滑塊(左右把手)
+  sb.add(geo.box(0.05, 0.012, 0.012), { color: N.cream, sw: 'plain', pos: [0, 0.062, RAIL_Z + 0.022] });
+  const sliderX = sb.build(); carriage.add(sliderX);
+  const colB = kit.body('wiperColumn'); colB.add(geo.box(0.018, 1, 0.018, 0.002).clone().translate(0, 0.5, 0), { color: N.steel, sw: 'steel' });
+  const column = colB.build(); column.position.set(0, 0.057, RAIL_Z); carriage.add(column);
+  const arm2 = kit.body('wiperStrut'); arm2.add(geo.box(0.014, 0.014, 1, 0.002).clone().translate(0, 0, -0.5), { color: N.steel, sw: 'steel' });
+  const strut = arm2.build(); carriage.add(strut);                 // 立柱頂 → 機架桿(往後伸)
+  const hb = kit.body('wiperHandleY');
+  hb.add(geo.box(0.04, 0.03, 0.03), { color: N.steelDark, sw: 'steel' });
+  hb.add(geo.cylZ(0.009, 0.04, 16), { color: N.rubber, sw: 'rubber', pos: [0, 0, 0.03] });
+  const handleY = hb.build(); carriage.add(handleY);
+  const pY = codePlate('↑ 上下 ↓', 'white', { w: 0.05, h: 0.016, px: 144 });
+  const pyb = kit.body('wiperPY'); pyb.add(pY.geo, { ...pY, pos: [0, 0.028, 0.0155] }); handleY.add(pyb.build({ cast: false }));
 
-  // ---------------- 求解與擺姿 ----------------
+  const slideX = new THREE.Object3D(); slideX.position.set(0, 0.044, RAIL_Z); root.add(slideX);
+  const slideY = new THREE.Object3D(); slideY.rotation.z = Math.PI / 2; root.add(slideY);
+  const clamp = (v, [lo, hi]) => Math.min(hi, Math.max(lo, v));
+  sliderX.userData.grabbable = { type: 'slide', pivot: slideX, onSlide: x => { S.px = clamp(x - colOff, PIVOT_RANGE.x); S.prevArm = null; place(); } };
+  handleY.userData.grabbable = { type: 'slide', pivot: slideY, onSlide: y => { S.py = clamp(y, PIVOT_RANGE.y); S.prevArm = null; place(); } };
+
+  // ---------------- 按鈕、顯示牌 ----------------
+  const go = createButton({ color: SEM.input, radius: 0.02, ctx, onPress: () => setMotor(!S.motor) });
+  go.group.position.set(0.26, 0.025, 0.06); root.add(go.group);
+  const rain = createButton({ color: '#4F79A6', radius: 0.016, ctx, onPress: () => { drops.forEach(p => (p.wiped = false)); S.wiped = 0; drawGlass(); sfx.snap(); } });
+  rain.group.position.set(0.34, 0.025, 0.06); root.add(rain.group);
+  const disp = createDisplay({ w: 0.1, h: 0.045 });
+  disp.mesh.position.set(0.3, 0.075, 0.1); disp.mesh.rotation.x = -0.55; root.add(disp.mesh);
+
+  function setMotor(on) {
+    S.motor = on;
+    if (on) motorStart(); else motorStop();
+  }
+  /** 依軸心位置擺好支架與機構。 */
+  function place() {
+    mech.position.set(S.px, S.py, ZA);
+    carriage.position.x = S.px + colOff;
+    const topY = S.py;
+    column.scale.y = Math.max(0.01, topY - 0.057);
+    strut.position.set(0, topY, RAIL_Z); strut.scale.z = RAIL_Z - (ZA - 0.01 * K);
+    handleY.position.set(0, topY - 0.03, RAIL_Z + 0.012);
+    slideY.position.set(S.px + colOff, 0, RAIL_Z + 0.03);
+    S.lastMove = performance.now();
+  }
   const _m4 = new THREE.Matrix4();
-  let sol = null, armAngle = 0;
+  let sol = null;
   function pose() {
-    const O2x = O4X - S.d * CM;
-    carriage.position.set(O2x, PIV, 0);
     crank.rotation.z = S.theta;
-    sol = solve(S.d, S.a, S.b, S.c, S.theta);
+    sol = solve(d, a, b, c, S.theta);
     if (!sol.ok) return;
-    coupler.position.set(O2x + sol.A.x * CM, PIV + sol.A.y * CM, Z0 + 0.008);
+    coupler.position.set(O2x + sol.A.x * CM, sol.A.y * CM, 0.016);
     coupler.rotation.z = sol.theta3;
     rocker.rotation.z = sol.theta4;
-    armAngle = sol.theta4 + ARM_OFFSET;
-    arm.rotation.z = armAngle;
-    const P = [[O2x, PIV], [O2x + sol.A.x * CM, PIV + sol.A.y * CM], [O2x + sol.B.x * CM, PIV + sol.B.y * CM], [O4X, PIV]];
-    const Z = [Z0 + 0.004, Z0 + 0.012, Z0 + 0.02, Z0 + 0.02];
-    P.forEach(([x, y], i) => { _m4.makeTranslation(x, y, Z[i] + 0.002); pins.setMatrixAt(i, _m4); bolts.setMatrixAt(i, _m4); });
-    pins.instanceMatrix.needsUpdate = bolts.instanceMatrix.needsUpdate = true;
-    // 擦拭範圍(只在玻璃插好時累積)
-    if (S.glass && glasses[S.glass].inSlot && !glasses[S.glass].anim) {
-      const a = Math.atan2(Math.sin(armAngle), Math.cos(armAngle));
-      const prev = S.sweep ? S.sweep.slice() : null;
-      S.sweep = S.sweep ? [Math.min(S.sweep[0], a), Math.max(S.sweep[1], a)] : [a, a];
-      if (!prev || Math.abs(prev[0] - S.sweep[0]) > 0.006 || Math.abs(prev[1] - S.sweep[1]) > 0.006) glasses[S.glass].draw();
+    arm.rotation.z = sol.theta4 + ARM_OFFSET;
+    const P = [[O2x, 0, 0.028], [O2x + sol.A.x * CM, sol.A.y * CM, 0.02], [O2x + sol.B.x * CM, sol.B.y * CM, 0.012], [0, 0, 0.012]];
+    P.forEach(([x, y, z], i) => { _m4.makeTranslation(x, y, z); pins.setMatrixAt(i, _m4); });
+    pins.instanceMatrix.needsUpdate = true;
+  }
+  /** 刷片從 prev 擺到 cur(弧度):掃過的水滴擦掉。 */
+  function wipe(prev, cur) {
+    const lo = Math.min(prev, cur) - 0.01, hi = Math.max(prev, cur) + 0.01;
+    let n = 0;
+    for (const p of drops) {
+      if (p.wiped) continue;
+      const dx = p.x - S.px, dy = p.y - S.py, r = Math.hypot(dx, dy), ang = Math.atan2(dy, dx);
+      if (r >= BLADE[0] - 0.006 && r <= BLADE[1] + 0.006 && ang >= lo && ang <= hi) { p.wiped = true; n++; }
     }
+    if (n) { S.wiped += n; S.redraw = 1; }
   }
-  const okConfig = (theta) => {
-    const s = solve(S.d, S.a, S.b, S.c, theta);
-    if (!s.ok) return false;
-    return Math.sin(s.mu) > T.singular;                 // 連桿與搖桿共線:卡住(變點、死點)
-  };
-  function rotateBy(d) {
-    const steps = Math.ceil(Math.abs(d) / (2 * DEG)) || 1, inc = d / steps;
-    for (let i = 0; i < steps; i++) {
-      if (!okConfig(S.theta + inc)) { jam(); break; }
-      S.theta += inc;
-    }
-    S.lastMove = performance.now();
-    pose();
-  }
-  function jam() {
-    if (S.jamT > 0) return;
-    S.jamT = 0.22; S.shake = 0.2;
-    sfx.jam(); ctx.feel('jam');
-  }
-  /** 改長度後:重建桿件;目前角度裝不起來就找最近可組裝的角度。 */
-  function relink() {
-    buildLinks();
-    if (!okConfig(S.theta)) {
-      for (let k = 1; k <= 180; k++) { if (okConfig(S.theta + k * DEG)) { S.theta += k * DEG; break; } if (okConfig(S.theta - k * DEG)) { S.theta -= k * DEG; break; } }
-    }
-    resetSweep(); pose();
-    S.lastMove = performance.now();
-  }
+  const clean = () => S.wiped / drops.length;
 
-  // ---------------- 互動:曲柄把手 ----------------
-  const crankGrab = {
-    type: 'rotary', pivot: crank,
-    onRotate: d => {
-      if (S.stage === 0) { jam(); return; }        // 結構:螺栓鎖死,推不動
-      if (S.motor) return;
-      rotateBy(d);
-    },
-  };
-  function setMotor(on) {
-    S.motor = on && S.stage === 2;
-    if (S.motor) { motorStart(); S.motorUsed = true; } else motorStop();
-  }
-
-  buildLinks(); pose();
-  if (!okConfig(S.theta)) relink();
-
+  place(); pose();
   return {
-    root, defaultStage: 1,
-    stages: ['結構', '機構', '機器'],
-    setStage(i) {
-      S.stage = Math.max(0, Math.min(2, i));
-      pins.visible = S.stage !== 0; bolts.visible = S.stage === 0;
-      setMotor(S.stage === 2);
-    },
+    root, defaultStage: 0, stages: ['雨刷'],
+    setStage() {},
     update(dt) {
-      if (S.jamT > 0) S.jamT -= dt;
-      if (S.shake > 0) { S.shake -= dt; mech.position.x = Math.sin(S.shake * 120) * 0.0015 * (S.shake / 0.2); } else mech.position.x = 0;
-      if (S.motor) {
-        if (okConfig(S.theta + 1.3 * dt)) { rotateBy(1.3 * dt); motorSet(0.45, 0); } else { motorSet(0.15, 1); jam(); }
+      if (S.motor) { S.theta += SPEED * dt; motorSet(0.45, 0); S.lastMove = performance.now(); }
+      pose();
+      if (sol?.ok) {
+        const cur = sol.theta4 + ARM_OFFSET;
+        if (S.prevArm !== null && S.motor) wipe(S.prevArm, cur);
+        S.prevArm = cur;
       }
-      for (const k in glasses) {
-        const G = glasses[k];
-        if (G.anim) { G.anim.t = Math.min(1, G.anim.t + dt / 0.45); applyAnim(G, G.anim.t); S.lastMove = performance.now(); }
-        // 更寬的玻璃:完成「手動刷乾淨」後才出現
-        if (k === 'wide') G.mesh.visible = !!(ctx.missionDone?.('wiper:hand-wipe') || G.inSlot || S.revealWide);   // 一定要是布林值:three 只在 visible === false 時才不畫
-      }
-      for (const k in knobs) knobs[k].update(dt);
+      if (S.redraw) { S.redraw = 0; drawGlass(); }
+      disp.set([`${Math.floor(clean() * 100)}%`, '玻璃擦乾淨']);
+      go.update(dt); rain.update(dt);
     },
-    moving: () => performance.now() - S.lastMove < 120 || S.motor,
-    values() {
-      const g = classify(S.d, S.a, S.b, S.c);
-      const lim = g.type === 'crank-rocker' ? rockerLimits(S.d, S.a, S.b, S.c) : null;
-      return {
-        s: g.s, l: g.l, p: g.p, q: g.q, ok: g.s + g.l <= g.p + g.q ? '✔' : '✘', type: TYPE_NAMES[g.type],
-        swing: lim ? Math.round(lim.swing / DEG) : '–',
-        d: S.d, a: S.a, b: S.b, c: S.c, theta: Math.round(((S.theta / DEG) % 360 + 360) % 360),
-      };
-    },
-    snapshot: () => ({ d: S.d, a: S.a, b: S.b, c: S.c, glass: S.glass, coverage: coverage(), byHand: !S.motorUsed }),
-    dispose() { motorStop(); },
-    // 測試掛鉤
-    debug: { S, glasses, insert, rotateBy, knobs, revealWide: () => (S.revealWide = true), coverage, setDims: o => { Object.assign(S, o); for (const k in knobs) knobs[k].set(S[k]); relink(); } },
+    moving: () => S.motor || performance.now() - S.lastMove < 150,
+    values: () => ({ clean: Math.floor(clean() * 100), px: S.px, py: S.py }),
+    snapshot: () => ({ clean: clean() }),
+    dispose() { motorStop(); gtex.dispose(); glassMat.dispose(); glass.geometry.dispose(); disp.dispose(); },
+    debug: { S, drops, setMotor, place, clean },
   };
 }

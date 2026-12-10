@@ -24,7 +24,7 @@ try {
     await new Promise(r => setTimeout(r, 300));
   }
   const code = await new Promise(res => {
-    const t = spawn('npx', ['vitest', 'run', 'tests/api.integration.test.js', 'tests/live.integration.test.js', 'tests/works.integration.test.js', 'tests/quiz.integration.test.js', 'tests/admin.integration.test.js'], { stdio: 'inherit', env: { ...env, API_URL: `http://localhost:${PORT}`, ADMIN_PASSWORD } });
+    const t = spawn('npx', ['vitest', 'run', 'tests/api.integration.test.js', 'tests/live.integration.test.js', 'tests/works.integration.test.js', 'tests/quiz.integration.test.js', 'tests/admin.integration.test.js', 'tests/customAids.integration.test.js', 'tests/customScenes.integration.test.js'], { stdio: 'inherit', env: { ...env, API_URL: `http://localhost:${PORT}`, ADMIN_PASSWORD } });
     t.on('exit', res);
   });
   process.exitCode = code;

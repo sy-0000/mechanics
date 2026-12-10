@@ -70,37 +70,44 @@ export function createClassroom({ renderer, scene, camera, options = {} }) {
   const env = createEnvironment(renderer, scene, { hdriUrl: opts.hdriUrl });
 
   // ---- 建模 ----
-  createRoom(root); createWindows(root); createOutdoor(root); createCeiling(root);
+  // 自訂場景(options.customRoom = 已載入的房間):只建中央桌、黑板、作品櫃與桌上道具,其餘外殼換成老師的房間
+  let custom = opts.customRoom ?? null;
+  const details = group(root, 'details');
+  let fans = [];
   const board = createBlackboard(root);
-  createTeacherDesk(root); createWallClock(root);
-  createWorkbench(root); createBenchClutter(root); createOtherBenches(root); createStools(root, STOOLS);
+  createWorkbench(root);
   const [bx, by, bz] = WORKBENCH.center;
-  createBenchVise(root, [bx - WORKBENCH.top.w / 2, by, bz]);
   const toggleClamp = createToggleClamp(root, [0.72, by, -0.93]);
   const cans = createCans(root, [[0.66, by, -0.66], [0.585, by, -0.745], [0.7, by, -0.77]]);
-  createPegboard(root); createApronRack(root); createDrillPress(root); createBandSaw(root);
-  createLumberRack(root); createTrashBin(root); const displayCabinet = createDisplayCabinet(root), decorWorks = displayCabinet.userData.decor;
-  createStorageCabinet(root); createWallCabinet(root);
-
-  // ---- 第三版細節 ----
-  // 大型物件(vr 也保留):佈告欄(含紙張)、冷氣、滅火器、機構模型 → 併入既有合併批次。
-  // 小物(只在 high 顯示、不投影):details 群組,另外合併成自己的批次,切換 vr 時整組隱藏。
-  const details = group(root, 'details');
-  createBulletinBoard(root, details);
-  createAirConditioner(root);
-  createFireExtinguisher(root);
-  createFourBarModel(root, { pos: [-1.95, 0.85, -1.9], rot: [0, 0.75, 0] });
-  createGearTrainModel(root, { pos: [-2.05, 0.85, 0.56], rot: [0, 1.79, 0] });
-  createBlackboardDetails(details);
-  createWallFixtures(details);
-  createWallSigns(details);
-  // 第二批:掃具櫃與兩個回收桶是大型物件(vr 保留);課本、筆記本、鉛筆盒、水壺、盆栽、掃把畚箕是小物
-  createBroomCabinet(root, details);
-  createRecycleBins(root);
-  createWindowPlants(details);
-  createDeskBelongings(details);
-  details.traverse(o => { o.userData.small = true; });
-  const fans = FANS.map(p => createCeilingFan(root, p));
+  const displayCabinet = createDisplayCabinet(root), decorWorks = displayCabinet.userData.decor;
+  if (custom) root.add(custom);
+  else {
+    createRoom(root); createWindows(root); createOutdoor(root); createCeiling(root);
+    createTeacherDesk(root); createWallClock(root);
+    createBenchClutter(root); createOtherBenches(root); createStools(root, STOOLS);
+    createBenchVise(root, [bx - WORKBENCH.top.w / 2, by, bz]);
+    createPegboard(root); createApronRack(root); createDrillPress(root); createBandSaw(root);
+    createLumberRack(root); createTrashBin(root);
+    createStorageCabinet(root); createWallCabinet(root);
+    // ---- 第三版細節 ----
+    // 大型物件(vr 也保留):佈告欄(含紙張)、冷氣、滅火器、機構模型 → 併入既有合併批次。
+    // 小物(只在 high 顯示、不投影):details 群組,另外合併成自己的批次,切換 vr 時整組隱藏。
+    createBulletinBoard(root, details);
+    createAirConditioner(root);
+    createFireExtinguisher(root);
+    createFourBarModel(root, { pos: [-1.95, 0.85, -1.9], rot: [0, 0.75, 0] });
+    createGearTrainModel(root, { pos: [-2.05, 0.85, 0.56], rot: [0, 1.79, 0] });
+    createBlackboardDetails(details);
+    createWallFixtures(details);
+    createWallSigns(details);
+    // 第二批:掃具櫃與兩個回收桶是大型物件(vr 保留);課本、筆記本、鉛筆盒、水壺、盆栽、掃把畚箕是小物
+    createBroomCabinet(root, details);
+    createRecycleBins(root);
+    createWindowPlants(details);
+    createDeskBelongings(details);
+    details.traverse(o => { o.userData.small = true; });
+    fans = FANS.map(p => createCeilingFan(root, p));
+  }
 
   // ---- 掛載點 ----
   const teachingAid = new THREE.Object3D(); teachingAid.name = 'anchor:teachingAid';
@@ -127,7 +134,7 @@ export function createClassroom({ renderer, scene, camera, options = {} }) {
 
   // ---- 陰影:只有主光投影。室內物件全部投影/受影(窗外與透明物件除外),窗框與牆會在地上留下窗格 ----
   root.traverse(o => {
-    if (!o.isMesh) return;
+    if (!o.isMesh || o.userData.customRoom) return;
     const outdoor = o.userData.outdoor, transparent = o.material?.transparent;
     o.castShadow = !outdoor && !transparent && !o.userData.small;   // 小物件不投影
     o.receiveShadow = !outdoor && !transparent;
@@ -238,6 +245,16 @@ export function createClassroom({ renderer, scene, camera, options = {} }) {
     refreshShadows() { renderer.shadowMap.needsUpdate = true; },
     setExposure(v) { renderer.toneMappingExposure = v; },
     setFans(on) { fansOn = on; },
+    /** 是不是自訂場景(房間外殼是老師的 GLB)。 */
+    get customRoom() { return !!custom; },
+    /** 自訂場景之間換房間(上課中老師換場景)。工作坊 ↔ 自訂要重新整理頁面,回傳 false。 */
+    setRoom(next) {
+      if (!custom || !next) return false;
+      root.remove(custom);
+      custom.traverse(o => { o.geometry?.dispose(); for (const m of [o.material ?? []].flat()) { for (const v of Object.values(m)) if (v?.isTexture) v.dispose(); m.dispose?.(); } });
+      custom = next; root.add(next); renderer.shadowMap.needsUpdate = true;
+      return true;
+    },
     /** 作品櫃的 9 件裝飾作品(教室設定沒有選作品時顯示)。 */
     setDecorWorks(on) { decorWorks.visible = !!on; },
     update, render, onResize,

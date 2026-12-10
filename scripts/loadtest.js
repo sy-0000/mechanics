@@ -18,8 +18,8 @@ const WS = HTTP.replace(/^http/, 'ws');
 const N = Number(args.n) || 20;
 const V = 2;
 const enc = (t, p = {}) => JSON.stringify({ t, v: V, ...p });
-const BADGES = ['wiper:hand-wipe', 'wiper:design-wiper', 'engine:start-engine', 'gears:lift', 'clock:clockmaker'];
-const AIDS = ['wiper', 'engine', 'gears', 'bike', 'clock', 'driver'];
+const BADGES = ['wiper:clean-glass', 'crusher:crush-game', 'clock:clockmaker', 'bike:climb', 'driver:screw-game'];
+const AIDS = ['wiper', 'crusher', 'clock', 'bike', 'driver'];
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const pct = (a, p) => { if (!a.length) return NaN; const s = [...a].sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(p / 100 * s.length))]; };
 

@@ -1,0 +1,120 @@
+{
+  "version": 1,
+  "title": "齒輪與曲柄滑塊",
+  "parts": [
+    {
+      "id": "a",
+      "node": "Gear_A",
+      "label": "小齒輪",
+      "joint": {
+        "type": "rotary",
+        "axis": [
+          0,
+          0,
+          1
+        ],
+        "pivot": [
+          -0.1,
+          0.13,
+          0
+        ]
+      }
+    },
+    {
+      "id": "b",
+      "node": "Gear_B",
+      "label": "大齒輪",
+      "joint": {
+        "type": "rotary",
+        "axis": [
+          0,
+          0,
+          1
+        ],
+        "pivot": [
+          0.02,
+          0.13,
+          0
+        ]
+      }
+    },
+    {
+      "id": "crank",
+      "node": "Crank",
+      "label": "曲柄",
+      "joint": {
+        "type": "rotary",
+        "axis": [
+          0,
+          0,
+          1
+        ],
+        "pivot": [
+          0.02,
+          0.13,
+          0
+        ]
+      }
+    },
+    {
+      "id": "rod",
+      "node": "Rod",
+      "label": "連桿",
+      "joint": {
+        "type": "rod"
+      }
+    },
+    {
+      "id": "piston",
+      "node": "Piston",
+      "label": "滑塊",
+      "joint": {
+        "type": "slide",
+        "axis": [
+          1,
+          0,
+          0
+        ],
+        "min": -0.07,
+        "max": 0.01
+      }
+    }
+  ],
+  "links": [
+    {
+      "type": "linear",
+      "from": "a",
+      "to": "b",
+      "ratio": -0.5
+    },
+    {
+      "type": "linear",
+      "from": "b",
+      "to": "crank",
+      "ratio": 1
+    },
+    {
+      "type": "sliderCrank",
+      "crank": "crank",
+      "slider": "piston",
+      "rod": "rod",
+      "r": 0.03,
+      "l": 0.1
+    }
+  ],
+  "motor": {
+    "part": "a",
+    "rpm": 20
+  },
+  "readouts": [
+    {
+      "part": "a"
+    },
+    {
+      "part": "b"
+    },
+    {
+      "part": "piston"
+    }
+  ]
+}

@@ -1,4 +1,5 @@
-// 彩蛋 壓罐機(肘節)。直立式:上連桿從頂端固定樞軸 O 往下到膝點 K,下連桿從 K 接到壓板(沿垂直導軌滑動)。
+// 示範二 壓罐器(肘節)。一次出現一個罐子,放進去後才出下一個;壓扁的滑到收集盤。綠鈕:30 秒挑戰。
+// 直立式:上連桿從頂端固定樞軸 O 往下到膝點 K,下連桿從 K 接到壓板(沿垂直導軌滑動)。
 // 握把(銅橘)和上連桿鎖在一起;往下壓握把,β(連桿和垂直線的夾角)變小,壓板往下。
 // 放大倍率 = 槓桿比 ÷ (2 tan β)。只有 β ≤ 門檻(約 6°)時倍率才夠,鐵罐才會被壓扁;沒到門檻放手,罐子彈回原狀。
 // 越過中心(β < 0)會「喀」一聲鎖住,放手也不會彈開。
@@ -6,6 +7,7 @@ import * as THREE from 'three';
 import { getKit, geo, SEM, N, codePlate } from './kit.js';
 import { THRESHOLDS } from '../teach/thresholds.js';
 import { sfx } from '../audio/sfx.js';
+import { createButton, createDisplay, createGameTimer } from './parts.js';
 
 const T = THRESHOLDS.crusher;
 const DEG = Math.PI / 180;
@@ -16,6 +18,10 @@ const OY = BASE_TOP + GAP0 + 2 * L;  // 頂端樞軸高度
 const HANDLE = T.lever * L;          // 握把長 = 槓桿比 × 連桿長
 const HANDLE_OFF = 70 * DEG;         // 握把相對上連桿的安裝角
 const CAN_H = 0.1, CAN_R = 0.029;
+const READY = new THREE.Vector3(0.11, BASE_TOP + 0.008, Z0 + 0.02);   // 待壓的罐子(一次只出現一個)
+const TRAY = new THREE.Vector3(OX - 0.14, 0.006, 0.16);               // 壓扁後的收集盤
+const TRAY_SPOTS = [[-0.026, -0.026], [0.026, -0.026], [-0.026, 0.026], [0.026, 0.026]];
+const POOL = 8;
 /** 放大倍率(含槓桿比);β ≤ 0 時已鎖住。 */
 export const gainAt = beta => (beta > 0 ? T.lever / (2 * Math.tan(beta)) : Infinity);
 export const NEED = gainAt(T.crushBeta * DEG);
@@ -38,8 +44,11 @@ export async function createAid(ctx) {
   // 越過中心的止擋
   st.add(geo.box(0.012, 0.012, 0.012), { color: N.black, sw: 'rubber', pos: [OX - 0.02, OY - L - 0.01, Z0 - 0.02] });
   // 鐵罐的放置架與壓扁後的收集盤
-  st.add(geo.box(0.2, 0.008, 0.075), { color: N.steelDark, sw: 'steel', pos: [0.15, BASE_TOP + 0.004, Z0 + 0.02] });
-  st.add(geo.box(0.09, 0.006, 0.09), { color: N.steelDark, sw: 'steel', pos: [OX - 0.13, 0.003, 0.17] });
+  st.add(geo.box(0.085, 0.008, 0.075), { color: N.steelDark, sw: 'steel', pos: [READY.x, BASE_TOP + 0.004, READY.z] });
+  st.add(geo.box(0.11, 0.006, 0.11), { color: N.steelDark, sw: 'steel', pos: [TRAY.x, 0.003, TRAY.z] });
+  for (const [dx, dz, w, d] of [[-0.055, 0, 0.006, 0.11], [0.055, 0, 0.006, 0.11], [0, -0.055, 0.11, 0.006], [0, 0.055, 0.11, 0.006]])
+    st.add(geo.box(w, 0.018, d), { color: N.steelDark, sw: 'steel', pos: [TRAY.x + dx, 0.009, TRAY.z + dz] });   // 收集盤邊框
+  st.add(geo.box(0.012, 0.09, 0.012), { color: SEM.frame, sw: 'wood', pos: [0.215, BASE_TOP + 0.045, Z0 - 0.06] });   // 顯示牌立柱
   const pb = codePlate('β', 'blue', { w: 0.026 }); st.add(pb.geo, { ...pb, pos: [OX - 0.035, OY + 0.015, Z0 - 0.024] });
   root.add(st.build());
 
@@ -76,7 +85,7 @@ export async function createAid(ctx) {
     }
     g.computeVertexNormals(); return g;
   })();
-  const cans = [0, 1, 2].map(i => {
+  const cans = Array.from({ length: POOL }, (_, i) => {
     const g = new THREE.Group();
     const b1 = kit.body(`can${i}`);
     b1.add(geo.cylY(CAN_R, CAN_H - 0.008, 28), { color: N.steel, sw: 'steel', pos: [0, CAN_H / 2, 0] });
@@ -84,21 +93,46 @@ export async function createAid(ctx) {
     const whole = b1.build(); g.add(whole);
     const b2 = kit.body(`crushed${i}`); b2.add(crumple, { color: N.steel, sw: 'steel', pos: [0, CAN_H / 2 - 0.0, 0] });
     const flat = b2.build(); flat.visible = false; g.add(flat);
-    const home = new THREE.Vector3(0.085 + i * 0.065, BASE_TOP + 0.008, Z0 + 0.02);
-    g.position.copy(home); root.add(g);
-    const can = { i, g, whole, flat, home, state: 'ready', anim: null };
+    g.visible = false; root.add(g);
+    const can = { i, g, whole, flat, state: 'hidden', anim: null, doneAt: 0 };
     whole.userData.touchable = { onTouch: () => placeCan(can) };
-    whole.userData.grabbable = { type: 'carry', onMove: p => { if (can.state !== 'ready') return; const l = root.worldToLocal(p.clone()); g.position.set(l.x, Math.max(BASE_TOP + 0.008, l.y - CAN_H / 2), l.z); }, onRelease: () => { if (can.state !== 'ready') return; if (Math.hypot(g.position.x - OX, g.position.z - Z0) < 0.08) placeCan(can); else moveTo(can, can.home); }, onClick: () => placeCan(can) };
+    whole.userData.grabbable = { type: 'carry', onMove: p => { if (can.state !== 'ready') return; const l = root.worldToLocal(p.clone()); g.position.set(l.x, Math.max(BASE_TOP + 0.008, l.y - CAN_H / 2), l.z); }, onRelease: () => { if (can.state !== 'ready') return; if (Math.hypot(g.position.x - OX, g.position.z - Z0) < 0.08) placeCan(can); else moveTo(can, READY); }, onClick: () => placeCan(can) };
     return can;
   });
   function moveTo(can, to, after) { can.anim = { from: can.g.position.clone(), to: to.clone(), t: 0, after }; }
+  /** 出下一個罐子:用沒用過的;都用過就把收集盤上最早壓扁的那個回收。 */
+  function spawn() {
+    const can = cans.find(c => c.state === 'hidden') ?? cans.filter(c => c.state === 'done').sort((x, y) => x.doneAt - y.doneAt)[0];
+    if (!can) return;
+    can.state = 'ready'; can.g.visible = true; can.whole.visible = true; can.flat.visible = false; can.whole.scale.y = 1;
+    can.g.position.copy(READY).add(new THREE.Vector3(0, 0.12, 0));
+    moveTo(can, READY);
+    layoutTray();
+  }
+  /** 收集盤上最多擺 4 個,較舊的往下疊。 */
+  function layoutTray() {
+    const done = cans.filter(c => c.state === 'done').sort((x, y) => y.doneAt - x.doneAt);
+    done.forEach((c, k) => {
+      const [dx, dz] = TRAY_SPOTS[k % 4], layer = Math.floor(k / 4);
+      const to = new THREE.Vector3(TRAY.x + dx, TRAY.y + layer * 0.03, TRAY.z + dz);
+      if (!c.anim && c.g.position.distanceTo(to) > 1e-4) moveTo(c, to);
+    });
+  }
   function placeCan(can) {
     if (can.state !== 'ready') return;
     if (S.slot) { sfx.limit(); return; }
     if (gap() < CAN_H + 0.004) { sfx.limit(); return; }          // 壓板太低,放不進去
     can.state = 'slot'; S.slot = can;
-    moveTo(can, new THREE.Vector3(OX, BASE_TOP + 0.006, Z0), () => sfx.snap());
+    moveTo(can, new THREE.Vector3(OX, BASE_TOP + 0.006, Z0), () => { sfx.snap(); spawn(); });
   }
+
+  // ---------------- 計時挑戰:開始按鈕 + 計數牌 ----------------
+  const game = createGameTimer({ seconds: T.gameSeconds });
+  const startBtn = createButton({ color: SEM.output, radius: 0.018, ctx, onPress: () => game.start() });
+  startBtn.group.position.set(0.215, BASE_TOP, Z0 + 0.04); root.add(startBtn.group);
+  const disp = createDisplay({ w: 0.1, h: 0.045 });
+  disp.mesh.position.set(0.215, BASE_TOP + 0.115, Z0 - 0.052); disp.mesh.rotation.x = -0.15; root.add(disp.mesh);
+  spawn();
 
   // ---------------- 握把 ----------------
   upperMesh.userData.grabbable = {
@@ -140,16 +174,18 @@ export async function createAid(ctx) {
         const gp = gap();
         if (gp < CAN_H) {
           if (S.beta <= T.crushBeta * DEG && S.beta > -1e-6 || (S.beta < 0)) {
-            can.state = 'crushed'; S.crushed++;
+            can.state = 'crushed'; S.crushed++; game.hit();
             can.whole.visible = false; can.flat.visible = true; can.flat.scale.y = 1;
             sfx.crush(); ctx.feel('crush'); S.shake = 0.3;
           } else can.whole.scale.y = Math.max(0.6, gp / CAN_H);
         } else can.whole.scale.y = 1;
       }
       if (can && can.state === 'crushed' && gap() > CAN_H * 0.45 && !can.anim) {   // 壓扁的罐子在握把抬起後滑到收集盤
-        S.slot = null; can.state = 'done';
-        moveTo(can, new THREE.Vector3(OX - 0.15 + can.i * 0.018, 0.006 + can.i * 0.012, 0.17 - can.i * 0.01));
+        S.slot = null; can.state = 'done'; can.doneAt = performance.now();
+        layoutTray();
       }
+      game.update(dt); startBtn.update(dt);
+      disp.set(game.lines('個', S.crushed));
       for (const c of cans) if (c.anim) {
         c.anim.t = Math.min(1, c.anim.t + dt / 0.4); const k = c.anim.t, e = k * k * (3 - 2 * k);
         c.g.position.lerpVectors(c.anim.from, c.anim.to, e); c.g.position.y += Math.sin(Math.PI * k) * 0.06;
@@ -160,10 +196,10 @@ export async function createAid(ctx) {
     moving: () => performance.now() - S.lastMove < 150,
     values: () => ({
       gain: S.beta > 0 ? +gainAt(S.beta).toFixed(1) : '鎖住(很大)', need: +NEED.toFixed(1),
-      beta: +(S.beta / DEG).toFixed(1), n: S.crushed,
+      beta: +(S.beta / DEG).toFixed(1), n: S.crushed, best: game.G.best,
     }),
-    snapshot: () => ({ crushed: S.crushed, beta: S.beta / DEG, locked: S.locked }),
-    dispose() { crumple.dispose(); },
-    debug: { S, cans, placeCan, gap },
+    snapshot: () => ({ crushed: S.crushed, best: game.G.best, beta: S.beta / DEG, locked: S.locked }),
+    dispose() { crumple.dispose(); disp.dispose(); },
+    debug: { S, cans, placeCan, gap, game },
   };
 }

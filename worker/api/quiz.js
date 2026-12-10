@@ -67,3 +67,13 @@ export async function listRuns(req, env, classroomId) {
   }
   return json({ runs });
 }
+
+/** DELETE /api/quiz/:runId:刪除一次測驗紀錄(作答一起刪)。只能刪自己教室、已經結束的測驗(進行中的要先結束)。 */
+export async function deleteRun(req, env, runId) {
+  const t = await requireTeacher(req, env);
+  const r = RUN_RE.test(runId) ? await env.DB.prepare('SELECT q.id, q.ended_at FROM quiz_runs q JOIN classrooms c ON c.id = q.classroom_id WHERE q.id = ? AND c.teacher_id = ?').bind(runId, t.id).first() : null;
+  if (!r) fail(404, 'not_found', '找不到這次測驗');
+  if (!r.ended_at) fail(409, 'quiz_running', '這次測驗還沒結束,請先在上課頁按「結束測驗」');
+  await env.DB.batch([env.DB.prepare('DELETE FROM quiz_answers WHERE run_id = ?').bind(runId), env.DB.prepare('DELETE FROM quiz_runs WHERE id = ?').bind(runId)]);
+  return json({ ok: true });
+}

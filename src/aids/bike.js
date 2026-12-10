@@ -5,6 +5,7 @@ import { getKit, geo, SEM, N, codePlate } from './kit.js';
 import { gearRatio } from '../kinematics/bicycle.js';
 import { THRESHOLDS } from '../teach/thresholds.js';
 import { sfx } from '../audio/sfx.js';
+import { createDisplay } from './parts.js';
 
 const T = THRESHOLDS.bike;
 const PITCH = 0.0062;                         // 模型鍊條節距(公尺)
@@ -165,12 +166,17 @@ export async function createAid(ctx) {
     },
   };
   function pedal(fwd) {
-    S.pedal += fwd;
+    S.pedal += fwd; SP.acc += fwd;
     if (fwd > 0) S.pedalRevs += fwd / (2 * Math.PI);
     S.chainS -= fwd * rOf(S.front);
     S.wheel += fwd * ratio();
     S.lastMove = performance.now();
   }
+
+  // 速度顯示牌:踏板、後輪轉速與車速(後輪周長 × 轉速)
+  const disp = createDisplay({ w: 0.15, h: 0.05 });
+  disp.mesh.position.set(-0.02, 0.05, 0.17); disp.mesh.rotation.x = -0.6; root.add(disp.mesh);
+  const SP = { acc: 0, pedalRpm: 0 };
 
   rebuildChain();
   return {
@@ -182,10 +188,18 @@ export async function createAid(ctx) {
       crank.rotation.z = -S.pedal; wheel.rotation.z = -S.wheel;
       poseChain();
       levF.update(dt, S.front === 34 ? 0 : 1, 2); levR.update(dt, T.rear.indexOf(S.rear), 3);
+      if (dt > 0) {
+        const now = SP.acc / dt / (2 * Math.PI) * 60; SP.acc = 0;
+        SP.pedalRpm += (now - SP.pedalRpm) * (1 - Math.exp(-dt * 3));
+        if (Math.abs(SP.pedalRpm) < 0.5 && now === 0) SP.pedalRpm = 0;
+      }
+      const wheelRpm = SP.pedalRpm * ratio(), kmh = wheelRpm / 60 * T.circumference * 3.6;
+      disp.set([`${Math.max(0, kmh).toFixed(1)} km/h`, `踏板 ${Math.max(0, SP.pedalRpm).toFixed(0)} · 後輪 ${Math.max(0, wheelRpm).toFixed(0)} rpm`]);
     },
     moving: () => performance.now() - S.lastMove < 150 || Math.abs(S.tilt - (S.slope === 'climb' ? TILT : 0)) > 0.002,
-    values: () => ({ front: S.front, rear: S.rear, ratio: +ratio().toFixed(2), dist: +(ratio() * T.circumference).toFixed(1) }),
+    values: () => ({ front: S.front, rear: S.rear, ratio: +ratio().toFixed(2), dist: +(ratio() * T.circumference).toFixed(1), pedalRpm: +SP.pedalRpm.toFixed(0), kmh: +(SP.pedalRpm * ratio() / 60 * T.circumference * 3.6).toFixed(1) }),
     snapshot: () => ({ front: S.front, rear: S.rear, slope: S.slope, pedalRevs: S.pedalRevs }),
+    dispose() { disp.dispose(); },
     debug: { S, pedal, shift: { front: () => levF.m.userData.touchable.onTouch(), rear: () => levR.m.userData.touchable.onTouch() } },
   };
 }

@@ -7,6 +7,8 @@ import * as works from './api/works.js';
 import * as quiz from './api/quiz.js';
 import { uploadBoardAsset } from './api/boards.js';
 import * as admin from './api/admin.js';
+import * as customAids from './api/customAids.js';
+import * as customScenes from './api/customScenes.js';
 export { ClassroomLive } from './live.js';
 
 const CODE_RE = /^[A-HJ-KM-NP-Z2-9]{6}$/;
@@ -44,8 +46,15 @@ const ROUTES = [
   ['POST', '/api/works/:id/reject', works.reject],
   ['POST', '/api/works/:id/hide', works.hide],
   ['GET', '/api/quiz/:id/export', quiz.exportCsv],
+  ['DELETE', '/api/quiz/:id', quiz.deleteRun],
   ['GET', '/api/classrooms/:id/quiz-runs', quiz.listRuns],
   ['POST', '/api/classrooms/:id/board-assets', uploadBoardAsset],
+  ['GET', '/api/custom-aids', customAids.list],
+  ['POST', '/api/custom-aids', customAids.upload],
+  ['DELETE', '/api/custom-aids/:id', customAids.remove],
+  ['GET', '/api/custom-scenes', customScenes.list],
+  ['POST', '/api/custom-scenes', customScenes.upload],
+  ['DELETE', '/api/custom-scenes/:id', customScenes.remove],
 ];
 const compiled = ROUTES.map(([m, p, h]) => [m, new RegExp('^' + p.replace(/:id/g, '([A-Za-z0-9_-]{1,40})') + '$'), h]);
 
@@ -90,6 +99,8 @@ export default {
       let m;
       if ((m = /^\/files\/works\/([^/]+)\/([^/]+)$/.exec(url.pathname)) && req.method === 'GET') return await works.serveWork(req, env, m[1], m[2]);
       if ((m = /^\/files\/boards\/([^/]+)\/([^/]+)$/.exec(url.pathname)) && req.method === 'GET') return await works.serveBoard(req, env, m[1], m[2]);
+      if ((m = /^\/files\/aids\/([^/]+)\/([^/]+)$/.exec(url.pathname)) && req.method === 'GET') return await customAids.serveAid(req, env, m[1], m[2]);
+      if ((m = /^\/files\/scenes\/([^/]+)\/([^/]+)$/.exec(url.pathname)) && req.method === 'GET') return await customScenes.serveScene(req, env, m[1], m[2]);
       if (url.pathname.startsWith('/files/')) return json({ error: 'not_found' }, 404);
     } catch (e) {
       return errorResponse(e);

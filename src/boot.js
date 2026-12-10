@@ -1,6 +1,7 @@
 // 3D 啟動:建立教室(唯一的 renderer / scene / 燈光),再接上教具整合層與老師同步。
 import * as THREE from 'three';
-import { loadScene } from './scenes/registry.js';
+import { loadScene, isCustomScene } from './scenes/registry.js';
+import { customSceneUrl } from './scenes/customScene.js';
 import { loadClassroomConfig, joinClassroom, fetchJoinWorks, initialAid } from './app/classroomConfig.js';
 import { pageFor } from './app/boardPages.js';
 import { setupVRButton } from './vrButton.js';
@@ -25,20 +26,32 @@ export async function boot({ name = '', code = '', seat = null, takeover = false
     const r = await joinClassroom(code);
     if (r.ok) joined = r.joined; else { console.warn('[join]', r.message); setNotice(`${r.message}(單機模式)`); code = ''; }
   }
-  const { config, source, errors, assetBase, worksBase, works } = joined ?? await loadClassroomConfig({ path: configPath });
+  const { config, source, errors, assetBase, worksBase, works, aidsBase, customAids, scenesBase } = joined ?? await loadClassroomConfig({ path: configPath });
   if (errors.length) console.warn('[config] 教室設定無效,改用預設教室', errors);
   let configVersion = joined?.classroom.configVersion ?? 0;
   const sceneMod = await loadScene(config.scene);
-  const classroom = await sceneMod.createScene({ renderer, scene, camera, options: { quality, debug } });
+  let sceneId = config.scene;
+  const customRoomUrl = isCustomScene(sceneId) ? customSceneUrl(scenesBase, sceneId) : null;
+  const classroom = await sceneMod.createScene({ renderer, scene, camera, options: { quality, debug, customRoomUrl, onRoomError: () => setNotice('自訂場景載入失敗,先用簡單的房間上課') } });
 
   let sync = null;
-  const app = createApp({ renderer, scene, camera, classroom, config, assetBase, worksBase, works, fetchWorks: ids => (code ? fetchJoinWorks(code, ids) : Promise.resolve([])), onAnswer: (qid, choice) => sync?.sendAnswer(qid, choice), onProgress: () => sync?.sendProgress(app.state.currentId, app.state.stage ?? 0, app.badges()) });
+  const app = createApp({ renderer, scene, camera, classroom, config, assetBase, worksBase, works, aidsBase, customAids, fetchWorks: ids => (code ? fetchJoinWorks(code, ids) : Promise.resolve([])), onAnswer: (qid, choice) => sync?.sendAnswer(qid, choice), onProgress: () => sync?.sendProgress(app.state.currentId, app.state.stage ?? 0, app.badges()) });
   if (code) {
     let refreshing = null, lastState = null;
     // 老師存檔 → configVersion 變大 → 重新抓設定、就地套用(不重新載入,VR 不會被踢出),再套一次目前的上課狀態
     const refresh = async v => {
       const r = await joinClassroom(code);
-      if (r.ok) { configVersion = Math.max(v, r.joined.classroom.configVersion); await app.setConfig(r.joined); }
+      if (r.ok) {
+        configVersion = Math.max(v, r.joined.classroom.configVersion);
+        const next = r.joined.config.scene;
+        if (next !== sceneId) {
+          // 換場景:自訂 → 自訂就地換房間;工作坊 ↔ 自訂要重新整理(提示,不強制跳出 VR)
+          if (isCustomScene(next) && classroom.customRoom) {
+            try { classroom.setRoom(await sceneMod.loadCustomRoom(customSceneUrl(r.joined.scenesBase, next))); sceneId = next; } catch (e) { console.warn('[scene] 換房間失敗', e); }
+          } else setNotice('老師換了場景,重新整理頁面後生效');
+        }
+        await app.setConfig(r.joined);
+      }
       refreshing = null;
       if (lastState) app.applyServerState(lastState);
     };
