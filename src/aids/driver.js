@@ -101,7 +101,7 @@ export async function createAid(ctx) {
   const headY = c => WOOD + HEAD + c.len - c.depth;
   const fullyIn = () => S.cur && S.cur.depth >= S.cur.len - 1e-6;
 
-  // ---------------- 按鈕:鎖入 / 退出(長按)、下一顆、開始 + 顯示牌、兩根長條 ----------------
+  // ---------------- 按鈕:鎖入 / 退出(長按)、下一顆、開始 + 顯示牌、轉速 / 力矩長條圖 ----------------
   const holdIn = createHoldButton({ color: '#3E6E8E', ctx, label: '鎖入(長按)', chalk: 'blue', onChange: v => setDir(v ? 1 : holdOut.held ? -1 : 0) }, st, [0.0, 0.02, Z0 + 0.065]);
   const holdOut = createHoldButton({ color: N.steelDark, ctx, label: '退出(長按)', onChange: v => setDir(v ? -1 : holdIn.held ? 1 : 0) }, st, [0.06, 0.02, Z0 + 0.065]);
   root.add(holdIn.group, holdOut.group);
@@ -113,14 +113,22 @@ export async function createAid(ctx) {
   startBtn.group.position.set(0.18, 0.02, Z0 + 0.065); root.add(startBtn.group);
   const ps = codePlate('開始', 'green', { w: 0.03, h: 0.014, px: 96 }); st.add(ps.geo, { ...ps, pos: [0.18, 0.0208, Z0 + 0.099], rot: [-Math.PI / 2, 0, 0] });
   const disp = createDisplay({ w: 0.1, h: 0.045 });
-  disp.mesh.position.set(0.16, 0.13, Z0 - 0.06); disp.mesh.rotation.x = -0.15; root.add(disp.mesh);
-  st.add(geo.box(0.012, 0.09, 0.012), { color: SEM.frame, sw: 'wood', pos: [0.16, 0.065, Z0 - 0.068] });
-  const bars = [0, 1].map(i => {
-    const b = kit.body(`bar${i}`); b.add(geo.box(0.02, 1, 0.012, 0.002).clone().translate(0, 0.5, 0), { color: N.steel, sw: 'steel' });
-    const m = b.build({ cast: false }); m.position.set(0.07 + i * 0.04, 0.02, Z0 - 0.07); root.add(m); return m;
+  disp.mesh.position.set(0.17, 0.205, Z0 - 0.06); disp.mesh.rotation.x = -0.15; root.add(disp.mesh);
+  st.add(geo.box(0.012, 0.17, 0.012), { color: SEM.frame, sw: 'wood', pos: [0.17, 0.105, Z0 - 0.068] });
+  // 長條圖:減速齒輪「用轉速換力矩」。左組 = 轉速(馬達高、輸出只剩 1/20),右組 = 力矩(馬達小、輸出 ×20)。
+  // 橘 = 馬達、綠 = 輸出(語意色)。鎖到底卡住時轉速歸零、力矩最大。
+  const BAR_X = [0.046, 0.062, 0.106, 0.122], BAR_H = 0.09, BAR_Z = Z0 - 0.07, BAR_Y = 0.08;   // 長條站在比木板高的小平台上(才不會被木板擋住)
+  st.add(geo.box(0.096, BAR_Y - 0.02, 0.04), { color: SEM.frame, sw: 'wood', pos: [0.084, 0.02 + (BAR_Y - 0.02) / 2, BAR_Z + 0.005] });
+  const bars = BAR_X.map((x, i) => {
+    const b = kit.body(`bar${i}`); b.add(geo.box(0.013, 1, 0.012, 0.002).clone().translate(0, 0.5, 0), { color: i % 2 ? SEM.output : SEM.input, sw: 'paint' });
+    const m = b.build({ cast: false }); m.position.set(x, BAR_Y, BAR_Z); m.scale.y = 0.002; root.add(m); return m;
   });
-  const pa = codePlate('馬達轉速', 'orange', { w: 0.036, h: 0.012, px: 128 }), pb = codePlate('輸出力矩', 'green', { w: 0.036, h: 0.012, px: 128 });
-  st.add(pa.geo, { ...pa, pos: [0.07, 0.0205, Z0 - 0.045], rot: [-Math.PI / 2, 0, 0] }); st.add(pb.geo, { ...pb, pos: [0.11, 0.0205, Z0 - 0.045], rot: [-Math.PI / 2, 0, 0] });
+  // 立著的標示牌(面向學生):組名 + 倍數,底下一張「橘 馬達 / 綠 輸出」
+  const plates = [[`轉速 ÷${RATIO}`, 'white', 0.059], [`力矩 ×${RATIO}`, 'white', 0.109]];
+  for (const [t, c, x] of plates) { const pl = codePlate(t, c, { w: 0.044, h: 0.012, px: 152 }); st.add(pl.geo, { ...pl, pos: [x, BAR_Y - 0.0075, BAR_Z + 0.0255] }); }
+  const pm = codePlate('馬達', 'orange', { w: 0.024, h: 0.011, px: 80 }), po = codePlate('輸出', 'green', { w: 0.024, h: 0.011, px: 80 });
+  st.add(pm.geo, { ...pm, pos: [0.071, BAR_Y + 0.0005, BAR_Z + 0.016], rot: [-Math.PI / 2, 0, 0] }); st.add(po.geo, { ...po, pos: [0.097, BAR_Y + 0.0005, BAR_Z + 0.016], rot: [-Math.PI / 2, 0, 0] });
+  const BV = { speed: 0, torque: 0 };
   root.add(st.build());
 
   function setDir(d) {
@@ -167,14 +175,22 @@ export async function createAid(ctx) {
       }
       pose(dt);
       if (S.bump > 0) { S.bump -= dt; nextBtn.group.position.x = 0.12 + Math.sin(S.bump * 90) * 0.0015; } else nextBtn.group.position.x = 0.12;
-      bars[0].scale.y = 0.004 + 0.12 * S.spin;          // 馬達轉速:高
-      bars[1].scale.y = 0.004 + 0.12 * S.spin;          // 輸出力矩:也高(×20)
+      // 阻力:空轉小、螺絲鎖進後段變大、鎖到底(或退到頂)卡住 = 最大(轉速 0)
+      const stalled = !!(S.dir && c && (S.dir > 0 ? c.depth >= c.len : c.depth <= 0));
+      const resist = stalled ? 1 : c && c.depth > c.len * 0.6 ? 0.6 : 0.25;
+      BV.speed = THREE.MathUtils.damp(BV.speed, S.dir && !stalled ? S.spin * (1 - 0.35 * resist) : 0, 8, dt);
+      BV.torque = THREE.MathUtils.damp(BV.torque, S.dir ? S.spin * resist : 0, 8, dt);
+      const bh = v => Math.max(0.002, BAR_H * v);
+      bars[0].scale.y = bh(BV.speed);                   // 馬達轉速:高
+      bars[1].scale.y = bh(BV.speed / RATIO);           // 輸出轉速:只剩 1/20
+      bars[2].scale.y = bh(BV.torque / RATIO);          // 馬達力矩:小
+      bars[3].scale.y = bh(BV.torque);                  // 輸出力矩:×20
       game.update(dt);
       disp.set(game.G.running || game.G.last != null ? game.lines('顆', 0) : [fullyIn() ? '鎖好了' : `${Math.round((c?.depth ?? 0) / (c?.len ?? 1) * 100)}%`, fullyIn() ? '按「下一顆」' : '長按「鎖入」']);
       holdIn.update(); holdOut.update(); nextBtn.update(dt); startBtn.update(dt);
     },
     moving: () => S.spin > 0.01 || performance.now() - S.lastMove < 300,
-    values: () => ({ motor: Math.round(T.motorRpm * S.spin), out: Math.round((T.motorRpm / RATIO) * S.spin), len: Math.round((S.cur?.len ?? 0) * 1000) }),
+    values: () => ({ bars: bars.map(b => +b.scale.y.toFixed(3)), motor: Math.round(T.motorRpm * S.spin), out: Math.round((T.motorRpm / RATIO) * S.spin), len: Math.round((S.cur?.len ?? 0) * 1000) }),
     snapshot: () => ({ best: game.G.best, screwIn: fullyIn() }),
     dispose() { motorStop(); disp.dispose(); },
     debug: { S, setDir, next, game, fullyIn, holdIn, holdOut },
