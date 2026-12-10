@@ -27,7 +27,7 @@ export async function join(req, env, rawCode) {
   return json({
     classroom: { code: room.code, title: room.title, configVersion: room.config_version },
     config, works, customAids, onlineSeats,
-    assetBase: `/files/boards/${room.id}/`, worksBase: '/files/works/', aidsBase: '/files/aids/',
+    assetBase: `/files/boards/${room.id}/`, worksBase: '/files/works/', aidsBase: '/files/aids/', scenesBase: '/files/scenes/',
   });
 }
 

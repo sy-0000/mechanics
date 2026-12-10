@@ -6,6 +6,7 @@ import { api, esc, downloadJson, STYLE } from './common.js';
 import { preview, author } from './worksUi.js';
 import { editClassroom, EDITOR_STYLE } from './editor.js';
 import { customAidsView, fetchCustomAids, aidName } from './customAidsUi.js';
+import { customScenesView, fetchCustomScenes, sceneName } from './customScenesUi.js';
 
 const MODE_NAMES = { free: '自由探索', follow: '全班跟隨', pause: '暫停(請看老師)' };
 const BADGE = Object.fromEntries(BADGES.map(b => [b.id, b]));
@@ -56,7 +57,7 @@ function loginView(mode = 'login', msg = '') {
 
 // ---------------- 我的教室 ----------------
 async function home(msg = '') {
-  const r = await api('GET', '/api/classrooms');
+  const [r, scenes] = await Promise.all([api('GET', '/api/classrooms'), fetchCustomScenes()]);
   if (r.status === 401) return loginView();
   const list = r.data.classrooms;
   app.innerHTML = `
@@ -66,6 +67,7 @@ async function home(msg = '') {
       <button class="primary" id="create" ${list.length >= r.data.max ? 'disabled' : ''}>建立教室</button>
       <button id="library">作品庫</button>
       <button id="customAids">自訂教具</button>
+      <button id="customScenes">自訂場景</button>
       <label class="button">匯入 classroom.json<input type="file" id="import" accept=".json,application/json" hidden></label>
       <span class="hint">${list.length} / ${r.data.max} 間</span>
     </div>
@@ -75,7 +77,7 @@ async function home(msg = '') {
       <div class="card classroom" data-id="${esc(c.id)}">
         <h2>${esc(c.title)}</h2>
         <div class="code" title="教室代碼(給學生輸入)">${esc(c.code)}</div>
-        <p class="hint">場景:${esc(c.scene)} · 第 ${c.configVersion} 版 · ${new Date(c.updatedAt).toLocaleString('zh-TW')}</p>
+        <p class="hint">場景:${esc(sceneName(c.scene, scenes))} · 第 ${c.configVersion} 版 · ${new Date(c.updatedAt).toLocaleString('zh-TW')}</p>
         <div class="row">
           <button class="primary" data-act="live">上課</button>
           <button data-act="edit">編輯</button>
@@ -100,6 +102,7 @@ async function home(msg = '') {
   pendingSection();
   app.querySelector('#library').onclick = () => worksLibrary();
   app.querySelector('#customAids').onclick = () => customAidsView(app, { onBack: m => home(m) });
+  app.querySelector('#customScenes').onclick = () => customScenesView(app, { onBack: m => home(m) });
   for (const card of app.querySelectorAll('.classroom')) {
     const id = card.dataset.id, c = list.find(x => x.id === id);
     card.onclick = async e => {

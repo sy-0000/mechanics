@@ -8,6 +8,9 @@ import { ALL_AIDS, RETIRED_AIDS, sanitizeName } from './protocol.js';
 /** 自訂教具 id(老師上傳,docs/自訂教具規格.md)。 */
 export const CUSTOM_AID_RE = /^cus_[A-Za-z0-9]{1,32}$/;
 
+/** 自訂場景 id(老師上傳的房間,docs/自訂場景規格.md)。 */
+export const CUSTOM_SCENE_RE = /^sce_[A-Za-z0-9]{1,32}$/;
+
 export const SCHEMA_VERSION = 3;
 /** 場景 id。P1 起與 src/scenes/registry.js 對照(registry 的測試檢查兩邊一致)。 */
 export const KNOWN_SCENES = ['workshop'];
@@ -100,7 +103,7 @@ export function validateClassroom(cfg, { scenes = KNOWN_SCENES } = {}) {
   for (const k of Object.keys(cfg)) if (!TOP_KEYS.includes(k)) err(k, '不認得的欄位');
 
   if (cfg.schema !== SCHEMA_VERSION) err('schema', `必須是 ${SCHEMA_VERSION}`);
-  if (!scenes.includes(cfg.scene)) err('scene', `不認得的場景:${String(cfg.scene)}`);
+  if (!scenes.includes(cfg.scene) && !CUSTOM_SCENE_RE.test(String(cfg.scene))) err('scene', `不認得的場景:${String(cfg.scene)}`);
   str(cfg.title, 'title', LIMITS.title);
 
   // aids:內建教具 id 或自訂教具 cus_xxx(伺服器另外檢查是不是這位老師的),不重複,最多 10 個

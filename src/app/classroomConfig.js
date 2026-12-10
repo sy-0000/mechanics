@@ -11,7 +11,9 @@ export function isSafeConfigPath(p) {
   return typeof p === 'string' && /^\/(?!\/)[\w\-./]*\.json$/.test(p) && !p.includes('..');
 }
 
-const DEFAULT_ASSETS = '/files/boards/', DEFAULT_WORKS = '/files/works/', DEFAULT_AIDS = '/files/aids/';
+const DEFAULT_ASSETS = '/files/boards/', DEFAULT_WORKS = '/files/works/', DEFAULT_AIDS = '/files/aids/', DEFAULT_SCENES = '/files/scenes/';
+/** 開發用:設定檔資料夾的 scenes/(<id>/model.glb)。 */
+export const scenesBaseFor = path => path.replace(/[^/]*$/, '') + 'scenes/';
 /** 開發用:設定檔資料夾的 aids/(catalog.json + <id>/model.glb、rig.json)。 */
 export const aidsBaseFor = path => path.replace(/[^/]*$/, '') + 'aids/';
 /** 自訂教具資料(id → { id, title })。 */
@@ -34,7 +36,7 @@ export function catalogMap(list) {
 
 /** 驗證後回傳 { config, source, errors, assetBase, worksBase, works }。任何失敗都退回預設教室,畫面一定能起來。 */
 export async function loadClassroomConfig({ path, fetchImpl = globalThis.fetch } = {}) {
-  const fallback = errors => ({ config: DEFAULT_CLASSROOM, source: 'default', errors, assetBase: DEFAULT_ASSETS, worksBase: DEFAULT_WORKS, works: new Map(), aidsBase: DEFAULT_AIDS, customAids: new Map() });
+  const fallback = errors => ({ config: DEFAULT_CLASSROOM, source: 'default', errors, assetBase: DEFAULT_ASSETS, worksBase: DEFAULT_WORKS, works: new Map(), aidsBase: DEFAULT_AIDS, customAids: new Map(), scenesBase: DEFAULT_SCENES });
   if (!path) return fallback([]);
   if (!isSafeConfigPath(path)) return fallback([{ path: '', msg: `不接受的設定路徑:${path}` }]);
   try {
@@ -53,7 +55,7 @@ export async function loadClassroomConfig({ path, fetchImpl = globalThis.fetch }
     if (cfg.aids.some(a => a.startsWith('cus_'))) {
       try { const r = await fetchImpl(`${aidsBase}catalog.json`); if (r.ok) customAids = customAidMap(await r.json()); } catch { /* 沒有資料:選單不顯示自訂教具 */ }
     }
-    return { config: cfg, source: path, errors: [], assetBase: assetBaseFor(path), worksBase, works, aidsBase, customAids };
+    return { config: cfg, source: path, errors: [], assetBase: assetBaseFor(path), worksBase, works, aidsBase, customAids, scenesBase: scenesBaseFor(path) };
   } catch (e) {
     return fallback([{ path: '', msg: `讀取失敗:${e.message}` }]);
   }
@@ -82,7 +84,7 @@ export async function joinClassroom(code, { fetchImpl = globalThis.fetch } = {})
   return { ok: true, status: 200, joined: {
     config: data.config, source: 'join', classroom: data.classroom, errors: [],
     assetBase: data.assetBase ?? DEFAULT_ASSETS, worksBase: data.worksBase ?? DEFAULT_WORKS,
-    works: catalogMap(data.works), aidsBase: data.aidsBase ?? DEFAULT_AIDS, customAids: customAidMap(data.customAids), onlineSeats: Array.isArray(data.onlineSeats) ? data.onlineSeats : [],
+    works: catalogMap(data.works), aidsBase: data.aidsBase ?? DEFAULT_AIDS, customAids: customAidMap(data.customAids), scenesBase: data.scenesBase ?? DEFAULT_SCENES, onlineSeats: Array.isArray(data.onlineSeats) ? data.onlineSeats : [],
   } };
 }
 
