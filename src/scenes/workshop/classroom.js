@@ -177,7 +177,7 @@ export function createClassroom({ renderer, scene, camera, options = {} }) {
   // ---- 每幀更新 ----
   let quality = opts.quality, fansOn = opts.fans;
   /**
-   * high:電腦,全部後製(GTAO + Bloom + 景深)、2048 陰影。
+   * high:電腦,全部後製(GTAO + Bloom;景深 2026-12-10 拿掉)、2048 陰影。
    * vr:Quest 3,無後製、1024 即時陰影、三盞補光。
    * vr-baked:掉幀時的備案。陰影圖只算一次後凍結,等同把主光陰影烘焙成光照貼圖(每幀零陰影成本),
    *           關閉補光燈改用環境光,降低解析度。教具若需要更新陰影,呼叫 refreshShadows()。
