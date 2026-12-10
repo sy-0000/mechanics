@@ -4,7 +4,7 @@ export class HttpError extends Error {
 }
 export const fail = (status, code, message, extra) => { throw new HttpError(status, code, message, extra); };
 
-const SECURITY_HEADERS = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin' };
+const SECURITY_HEADERS = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'X-Frame-Options': 'DENY', 'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'" };
 
 export function json(data, status = 200, headers = {}) {
   return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', ...SECURITY_HEADERS, ...headers } });
@@ -19,7 +19,8 @@ export function parseCookies(req) {
   const out = {};
   for (const part of (req.headers.get('Cookie') ?? '').split(';')) {
     const i = part.indexOf('='); if (i < 0) continue;
-    out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim());
+    const k = part.slice(0, i).trim(), v = part.slice(i + 1).trim();
+    try { out[k] = decodeURIComponent(v); } catch { /* 格式壞掉的 cookie 當作沒有,不要讓整個請求變成 500 */ }
   }
   return out;
 }

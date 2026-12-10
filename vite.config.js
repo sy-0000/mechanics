@@ -6,6 +6,6 @@ export default defineConfig({
   server: { host: true, fs: { allow: ['.'] } },
   build: {
     outDir: 'dist', target: 'es2022', chunkSizeWarningLimit: 2500,
-    rollupOptions: { input: { main: resolve(__dirname, 'index.html'), vr: resolve(__dirname, 'vr.html'), teacher: resolve(__dirname, 'teacher.html'), admin: resolve(__dirname, 'admin.html'), upload: resolve(__dirname, 'upload.html') } },
+    rollupOptions: { input: { main: resolve(import.meta.dirname, 'index.html'), vr: resolve(import.meta.dirname, 'vr.html'), teacher: resolve(import.meta.dirname, 'teacher.html'), admin: resolve(import.meta.dirname, 'admin.html'), upload: resolve(import.meta.dirname, 'upload.html') } },
   },
 });

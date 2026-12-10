@@ -124,6 +124,17 @@ describe.skipIf(!serverUp)('作品上傳與核准', () => {
     expect((await up(client(), { code: r.code, seat: 40 })).status).toBe(429);
   });
 
+  it('限流:同一個 IP 跨教室每分鐘最多上傳 20 次;不存在的代碼不計入教室限流', async () => {
+    const T = await newTeacher();
+    const r1 = (await T.post('/api/classrooms', {})).data.classroom, r2 = (await T.post('/api/classrooms', {})).data.classroom;
+    const c = client();
+    expect((await up(c, { code: 'ZZZZZZ' })).status).toBe(404);
+    for (let i = 0; i < 9; i++) await up(c, { code: r1.code, title: '   ' });
+    for (let i = 0; i < 10; i++) await up(c, { code: r2.code, title: '   ' });
+    expect((await up(c, { code: r1.code })).status).toBe(429);                 // 第 21 次:IP 超量
+    expect((await up(client(), { code: r1.code, seat: 50 })).status).toBe(201); // 別的 IP、教室還沒滿 10 次
+  });
+
   it('刪除教室:作品與檔案一起刪,並從同一位老師其他教室的櫃子拿掉', async () => {
     const T = await newTeacher();
     const r1 = (await T.post('/api/classrooms', {})).data.classroom, r2 = (await T.post('/api/classrooms', {})).data.classroom;
